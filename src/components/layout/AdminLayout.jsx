@@ -243,6 +243,11 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
     const role = (sessionStorage.getItem("role") || localStorage.getItem("role") || "user")
     if (role !== 'admin') return
 
+    // Do NOT prefetch if user is on delegation or quick-task pages to avoid duplicate heavy loads and memory freeze
+    if (location.pathname.includes("/delegation") || location.pathname.includes("/quick-task")) {
+      return;
+    }
+
     // If already cached and fresh (less than 5 minutes old), don't prefetch
     const cachedTime = window.sbh_prefetch_performance_raw_time
     if (cachedTime && (Date.now() - Number(cachedTime) < 5 * 60 * 1000)) return

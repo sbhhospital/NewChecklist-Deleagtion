@@ -35,40 +35,24 @@ const CONFIG = {
   },
 };
 
-// Session-storage cache helpers (5-minute TTL)
+// Fast in-memory cache for delegation data (3 minutes TTL, 0 serialization overhead)
+let memoryDelegationCache = {
+  data: null,
+  timestamp: 0,
+};
+
 const getCachedData = (key) => {
-  try {
-    const cached = sessionStorage.getItem(key);
-    if (cached) {
-      const parsed = JSON.parse(cached);
-      if (parsed.timestamp && (Date.now() - parsed.timestamp < 300000)) {
-        return parsed.data;
-      }
-    }
-  } catch (e) {
-    // ignore read errors
+  if (memoryDelegationCache.data && (Date.now() - memoryDelegationCache.timestamp < 180000)) {
+    return memoryDelegationCache.data;
   }
   return null;
 };
 
 const setCachedData = (key, data) => {
-  try {
-    const payload = JSON.stringify({ timestamp: Date.now(), data });
-    sessionStorage.setItem(key, payload);
-  } catch (e) {
-    // If quota exceeded, clear older delegation caches and retry once
-    try {
-      const keysToRemove = [];
-      for (let i = 0; i < sessionStorage.length; i++) {
-        const k = sessionStorage.key(i);
-        if (k && k.startsWith('delegation_sheet_cache_')) keysToRemove.push(k);
-      }
-      keysToRemove.forEach(k => sessionStorage.removeItem(k));
-      sessionStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data }));
-    } catch (e2) {
-      // silently skip if still over quota
-    }
-  }
+  memoryDelegationCache = {
+    data,
+    timestamp: Date.now(),
+  };
 };
 
 // Module-level pure date parser — avoids useCallback closure issues
@@ -153,9 +137,32 @@ const parseDateValue = (cell) => {
   return null;
 };
 
-// Clears delegation cache for a given sheet name
+// Clears delegation cache
 const clearDelegationCache = (sheetName) => {
-  try { sessionStorage.removeItem(`delegation_sheet_cache_${sheetName}`); } catch (_) { }
+  memoryDelegationCache = { data: null, timestamp: 0 };
+};
+
+const formatDateToDDMMYYYY = (date) => {
+  if (!date) return "";
+  if (typeof date === "string") return parseGoogleSheetsDateStr(date);
+  if (!(date instanceof Date) || isNaN(date.getTime())) return "";
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+};
+
+const formatDateForDisplay = (dateStr) => {
+  if (!dateStr) return "—";
+  return parseGoogleSheetsDateStr(dateStr) || "—";
+};
+
+const isEmpty = (value) => {
+  return (
+    value === null ||
+    value === undefined ||
+    (typeof value === "string" && value.trim() === "")
+  );
 };
 
 function useDebounce(value, delay) {
@@ -252,12 +259,34 @@ function DelegationDataPage() {
   });
   const [delegationData, setDelegationData] = useState([]);
 
-  const [statusCounts, setStatusCounts] = useState({
-    Done: 0,
-    Pending: 0,
-    Planned: 0,
-    "Verify Pending": 0,
-  });
+  const statusCounts = useMemo(() => {
+    const counts = {
+      "All Status": 0,
+      Done: 0,
+      Pending: 0,
+      Planned: 0,
+      "Verify Pending": 0,
+    };
+    if (!accountData || accountData.length === 0) return counts;
+
+    let filteredData = accountData;
+    if (nameFilter) {
+      filteredData = accountData.filter(
+        (item) => (item["col4"] || "").toLowerCase().trim() === nameFilter.toLowerCase().trim()
+      );
+    }
+
+    filteredData.forEach((item) => {
+      if (userRole !== "admin" && (item["col4"] || "").toLowerCase().trim() !== (username || "").toLowerCase().trim()) return;
+
+      const status = item["col20"];
+      if (status && counts.hasOwnProperty(status)) {
+        counts[status]++;
+      }
+    });
+    counts["All Status"] = filteredData.length;
+    return counts;
+  }, [accountData, userRole, username, nameFilter]);
 
   const [holidayDates, setHolidayDates] = useState(new Set());
 
@@ -273,12 +302,7 @@ function DelegationDataPage() {
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
-  const formatDateToDDMMYYYY = useCallback((date) => {
-    const day = date.getDate().toString().padStart(2, "0");
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    const year = date.getFullYear();
-    return `${day}/${month}/${year}`;
-  }, []);
+
 
   const calculateBusinessDelayDays = useCallback((effectiveDeadline, actualOrTodayDate, holidayTsList) => {
     if (!effectiveDeadline || !actualOrTodayDate) return 0;
@@ -396,42 +420,9 @@ function DelegationDataPage() {
     [formatDateForGoogleSheets]
   );
 
-  const isEmpty = useCallback((value) => {
-    return (
-      value === null ||
-      value === undefined ||
-      (typeof value === "string" && value.trim() === "")
-    );
-  }, []);
 
-  useEffect(() => {
-    if (accountData.length > 0) {
-      const counts = {
-        Done: 0,
-        Pending: 0,
-        Planned: 0,
-        "Verify Pending": 0,
-      };
 
-      let filteredData = accountData;
-      if (nameFilter) {
-        filteredData = accountData.filter(
-          (item) => item["col4"] === nameFilter
-        );
-      }
 
-      filteredData.forEach((item) => {
-        if (userRole !== "admin" && (item["col4"] || "").toLowerCase().trim() !== (username || "").toLowerCase().trim()) return;
-
-        const status = item["col20"];
-        if (status && counts.hasOwnProperty(status)) {
-          counts[status]++;
-        }
-      });
-
-      setStatusCounts(counts);
-    }
-  }, [accountData, userRole, username, nameFilter]);
 
   useEffect(() => {
     const role = (sessionStorage.getItem("role") || "").toLowerCase().trim();
@@ -440,65 +431,7 @@ function DelegationDataPage() {
     setUsername(user);
   }, []);
 
-  const parseGoogleSheetsDate = useCallback(
-    (dateStr) => {
-      if (!dateStr) return "";
 
-      if (
-        typeof dateStr === "string" &&
-        dateStr.match(/^\d{1,2}\/\d{1,2}\/\d{4}$/)
-      ) {
-        const parts = dateStr.split("/");
-        if (parts.length === 3) {
-          const day = parts[0].padStart(2, "0");
-          const month = parts[1].padStart(2, "0");
-          const year = parts[2];
-          return `${day}/${month}/${year}`;
-        }
-        return dateStr;
-      }
-
-      if (typeof dateStr === "string" && dateStr.startsWith("Date(")) {
-        const match = /Date\((\d+),(\d+),(\d+)\)/.exec(dateStr);
-        if (match) {
-          const year = Number.parseInt(match[1], 10);
-          const month = Number.parseInt(match[2], 10);
-          const day = Number.parseInt(match[3], 10);
-          return `${day.toString().padStart(2, "0")}/${(month + 1)
-            .toString()
-            .padStart(2, "0")}/${year}`;
-        }
-      }
-
-      try {
-        const date = new Date(dateStr);
-        if (!isNaN(date.getTime())) {
-          return formatDateToDDMMYYYY(date);
-        }
-      } catch (error) {
-        console.error("Error parsing date:", error);
-      }
-
-      return dateStr;
-    },
-    [formatDateToDDMMYYYY]
-  );
-
-  const formatDateForDisplay = useCallback(
-    (dateStr) => {
-      if (!dateStr) return "—";
-
-      if (
-        typeof dateStr === "string" &&
-        dateStr.match(/^\d{2}\/\d{2}\/\d{4}$/)
-      ) {
-        return dateStr;
-      }
-
-      return parseGoogleSheetsDate(dateStr) || "—";
-    },
-    [parseGoogleSheetsDate]
-  );
 
   // Pre-calculate holiday timestamps once (O(1) lookups during scoring, 0 date allocations)
   const holidayTimestamps = useMemo(() => {
@@ -819,7 +752,7 @@ function DelegationDataPage() {
           adminDoneValue.toString().toLowerCase().includes("done"))
       );
     },
-    [isEmpty]
+    []
   );
 
   const getSubmissionStatus = useCallback(
@@ -870,7 +803,7 @@ function DelegationDataPage() {
 
       return { status: "—", color: "bg-gray-100", textColor: "text-gray-800" };
     },
-    [delegationTasksMap, isEmpty]
+    [delegationTasksMap]
   );
 
   const LoadingBuffer = () => (
@@ -944,7 +877,6 @@ function DelegationDataPage() {
     nameFilter,
     dateRange,
     statusFilter,
-    formatDateForDisplay,
     sortDateWise,
   ]);
 
@@ -970,7 +902,7 @@ function DelegationDataPage() {
       if (!dateB) return -1;
       return dateA.getTime() - dateB.getTime();
     });
-  }, [accountData, formatDateForDisplay]);
+  }, [accountData]);
 
   // Updated filteredHistoryData useMemo with name filter
   const filteredHistoryData = useMemo(() => {
@@ -1158,7 +1090,7 @@ function DelegationDataPage() {
 
               const rowValues = row.c
                 ? row.c.map((cell) =>
-                  cell && cell.v !== undefined ? cell.v : ""
+                  cell ? (cell.f || (cell.v !== undefined && cell.v !== null ? cell.v : "")) : ""
                 )
                 : [];
 
@@ -1230,6 +1162,21 @@ function DelegationDataPage() {
       const allDelegationData = [];
       const rawDelegationList = [];
 
+      // Extract latest extension target date map by taskId from history
+      const latestExtensionTargetMap = new Map();
+      if (Array.isArray(processedHistoryData)) {
+        for (let i = 0; i < processedHistoryData.length; i++) {
+          const h = processedHistoryData[i];
+          if (!h) continue;
+          const tId = String(h["col1"] !== undefined && h["col1"] !== null ? h["col1"] : "").trim();
+          const act = String(h["col2"] || "").toLowerCase().trim();
+          const tgt = String(h["col3"] || "").trim();
+          if (tId && act.includes("extend") && tgt && !latestExtensionTargetMap.has(tId)) {
+            latestExtensionTargetMap.set(tId, tgt);
+          }
+        }
+      }
+
       let rows = [];
       if (data.table && data.table.rows) {
         rows = data.table.rows;
@@ -1241,15 +1188,18 @@ function DelegationDataPage() {
         }));
       }
 
-      // Inside the fetchSheetData function, update the data processing section:
       rows.forEach((row, rowIndex) => {
         if (rowIndex === 0) return; // Skip header row
 
         let rowValues = [];
         if (row.c) {
-          rowValues = row.c.map((cell) =>
-            cell && cell.v !== undefined ? cell.v : ""
-          );
+          rowValues = row.c.map((cell) => {
+            if (!cell) return "";
+            if (cell.f !== undefined && cell.f !== null && String(cell.f).trim() !== "") {
+              return String(cell.f).trim();
+            }
+            return cell.v !== undefined && cell.v !== null ? cell.v : "";
+          });
         } else if (Array.isArray(row)) {
           rowValues = row;
         } else {
@@ -1273,15 +1223,35 @@ function DelegationDataPage() {
           _taskId: taskId,
         };
 
-        // Map all columns — use module-level parser to avoid closure issues
+        // Map all columns — use module-level parser
         for (let i = 0; i < 23; i++) {
           if (i === 0 || i === 6 || i === 10) {
-            // Column A (0), G (6), K (10) are dates
             rowData[`col${i}`] = rowValues[i]
               ? parseGoogleSheetsDateStr(String(rowValues[i]))
               : "";
           } else {
             rowData[`col${i}`] = rowValues[i] || "";
+          }
+        }
+
+        // If task was extended in history, ensure col10 reflects the latest target date
+        const extTarget = latestExtensionTargetMap.get(taskId);
+        if (extTarget && (!rowData["col10"] || rowData["col10"] === rowData["col6"])) {
+          rowData["col10"] = parseGoogleSheetsDateStr(extTarget);
+        }
+
+        // Auto-correct Planned vs Pending status based on deadline date vs today
+        const deadlineStr = rowData["col10"] || rowData["col6"];
+        const deadlineDate = parseDateFromDDMMYYYY(deadlineStr);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        const currentStatus = String(rowData["col20"] || "").trim();
+        if (!currentStatus || currentStatus === "Pending" || currentStatus === "Planned") {
+          if (deadlineDate && deadlineDate > today) {
+            rowData["col20"] = "Planned";
+          } else if (deadlineDate && deadlineDate <= today && !rowData["col11"]) {
+            rowData["col20"] = "Pending";
           }
         }
 
@@ -1385,9 +1355,6 @@ function DelegationDataPage() {
       setLoading(false);
     }
   }, [
-    formatDateToDDMMYYYY,
-    parseGoogleSheetsDate,
-    isEmpty,
     userRole,
     username,
   ]);
@@ -1638,12 +1605,16 @@ function DelegationDataPage() {
           .map((item) => {
             if (extendedMap.has(item._id)) {
               const ext = extendedMap.get(item._id);
+              const extDate = ext.newPlannedDate ? parseDateFromDDMMYYYY(ext.newPlannedDate) : null;
+              const today = new Date();
+              today.setHours(0, 0, 0, 0);
+              const isFuture = extDate && extDate > today;
               return {
                 ...item,
                 col10: ext.newPlannedDate || item["col10"],
-                col13: "Extend date",
+                col13: "",
                 col14: ext.newRemarks,
-                col20: "Pending",
+                col20: isFuture ? "Planned" : "Pending",
               };
             }
             return item;
@@ -1661,11 +1632,16 @@ function DelegationDataPage() {
         prev.map((item) => {
           if (extendedMap.has(item._id)) {
             const ext = extendedMap.get(item._id);
+            const extDate = ext.newPlannedDate ? parseDateFromDDMMYYYY(ext.newPlannedDate) : null;
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            const isFuture = extDate && extDate > today;
             return {
               ...item,
               col10: ext.newPlannedDate || item["col10"],
-              col13: "Extend date",
+              col13: "",
               col14: ext.newRemarks,
+              col20: isFuture ? "Planned" : "Pending",
             };
           }
           if (selectedItems.has(item._id)) {
@@ -1995,7 +1971,7 @@ function DelegationDataPage() {
           if (formattedNextTargetDate) {
             rowData[10] = formattedNextTargetDate; // Column K (Planned Date)
           }
-          rowData[13] = "Extend date"; // Column N (Status)
+          rowData[13] = "__CLEAR__"; // Column N: Clear in DELEGATION sheet so it doesn't write "Extend date" into Column N and mess up sheet formulas
           if (remarksData[id]) {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
@@ -3059,7 +3035,7 @@ function DelegationDataPage() {
                                 <span className="text-xs text-gray-500 mt-1">ID: {account["col1"] || "—"}</span>
                               </div>
                             </div>
-                            <div className="text-sm text-gray-600">{formatDateForDisplay(account["col0"]) || "—"}</div>
+                            <div className="text-sm text-gray-600">{formatDateForDisplay(account["col6"]) || "—"}</div>
                           </div>
 
                           <div>
@@ -3365,7 +3341,7 @@ function DelegationDataPage() {
 
                               {/* 6. Task Start Date */}
                               <td className="px-2 py-1.5 text-center whitespace-nowrap text-gray-700 font-medium">
-                                {formatDateForDisplay(account["col0"] || account["col6"]) || "—"}
+                                {formatDateForDisplay(account["col6"]) || "—"}
                               </td>
 
                               {/* 7. Extension Count & Date Action (Popup) */}
@@ -3468,8 +3444,14 @@ function DelegationDataPage() {
                               </td>
 
                               {/* 13. New Deadline Date */}
-                              <td className="px-2 py-1.5 text-center whitespace-nowrap text-gray-700 font-medium">
-                                {formatDateForDisplay(account["col10"]) || "—"}
+                              <td className="px-2 py-1.5 text-center whitespace-nowrap font-medium">
+                                {account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim() ? (
+                                  <span className="inline-block px-1.5 py-0.5 rounded text-[11px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
+                                    {formatDateForDisplay(account["col10"])}
+                                  </span>
+                                ) : (
+                                  <span className="text-gray-700">{formatDateForDisplay(account["col10"]) || "—"}</span>
+                                )}
                               </td>
 
                               {/* 14. Status (Action Select) */}

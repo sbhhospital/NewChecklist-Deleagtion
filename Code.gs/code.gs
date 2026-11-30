@@ -756,22 +756,26 @@ var convertedStartDate = task.startDate ? convertDDMMYYYYToDate(task.startDate) 
       }
       
       for (var i = 0; i < rowData.length; i++) {
+        if (rowData[i] === '__CLEAR__') {
+          var cellToClear = sheet.getRange(rowIndex, i + 1);
+          cellToClear.setValue('');
+          continue;
+        }
+
         if (rowData[i] !== '') {
-          // UPDATED: Enhanced date conversion during update
+          // UPDATED: Enhanced date conversion during update for Timestamp (0), Start Date (6), Planned Date (10), Actual (11)
           var valueToSet = rowData[i];
-          
+
           // Convert dates for specific columns
-          if (i === 0 || i === 6) { // Timestamp or Start Date columns
+          if (i === 0 || i === 6 || i === 10 || i === 11) {
             valueToSet = convertDateToGoogleSheets(rowData[i]);
           }
-          
+
           var cell = sheet.getRange(rowIndex, i + 1);
           cell.setValue(valueToSet);
-          
+
           // Format date columns
-          if (i === 0) {
-            cell.setNumberFormat('dd/mm/yyyy'); // Timestamp (date only)
-          } else if (i === 6) {
+          if (i === 0 || i === 6 || i === 10 || i === 11) {
             cell.setNumberFormat('dd/mm/yyyy');
           }
         }
