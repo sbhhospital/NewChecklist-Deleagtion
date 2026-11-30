@@ -497,8 +497,9 @@ function DelegationDataPage() {
     if (histRecord) {
       extensionCount = histRecord.extensionCount;
     }
-    // Also check if task itself in sheet reflects an extension (Planned Date != Start Date or Status is Extend date)
-    const isExtendedInSheet = (task["col10"] && task["col6"] && String(task["col10"]).trim() !== String(task["col6"]).trim()) ||
+    // Also check if task itself in sheet reflects an extension (Planned Date != Start Date or Status is Extend date or Col Q Update Date is set)
+    const isExtendedInSheet = (task["col16"] && String(task["col16"]).trim() !== "") ||
+      (task["col10"] && task["col6"] && String(task["col10"]).trim() !== String(task["col6"]).trim()) ||
       (task["col13"] && String(task["col13"]).toLowerCase().includes("extend"));
     if (isExtendedInSheet && extensionCount === 0) {
       extensionCount = 1;
@@ -506,7 +507,7 @@ function DelegationDataPage() {
 
     // Calculate delay penalty
     let delayDays = 0;
-    const deadlineStr = task["col10"] || task["col6"] || "";
+    const deadlineStr = task["col16"] || task["col10"] || task["col6"] || "";
     const deadlineDate = parseDateFromDDMMYYYY(deadlineStr);
 
     const isDone = task["col20"] === "Done";
@@ -1188,9 +1189,9 @@ function DelegationDataPage() {
         }));
       }
 
-      rows.forEach((row, rowIndex) => {
-        if (rowIndex === 0) return; // Skip header row
+      const isGviz = Boolean(data && data.table && data.table.rows);
 
+      rows.forEach((row, rowIndex) => {
         let rowValues = [];
         if (row.c) {
           rowValues = row.c.map((cell) => {
@@ -1206,8 +1207,18 @@ function DelegationDataPage() {
           return;
         }
 
-        const googleSheetsRowIndex = rowIndex + 1;
-        const taskId = rowValues[1] || "";
+        // Header check: skip if row contains column titles
+        const col0 = String(rowValues[0] || "").toLowerCase().trim();
+        const col1 = String(rowValues[1] || "").toLowerCase().trim();
+        if (col0 === "timestamp" || col1 === "task id" || col1 === "taskid") {
+          return;
+        }
+
+        // Exact Google Sheets row index calculation:
+        // In GViz data.table.rows, index 0 is Google Sheet Row 2.
+        // Therefore googleSheetsRowIndex is rowIndex + 2 for GViz (or rowIndex + 1 if raw array had header at row 0).
+        const googleSheetsRowIndex = isGviz ? (rowIndex + 2) : (rowIndex + 1);
+        const taskId = rowValues[1] !== undefined && rowValues[1] !== null ? String(rowValues[1]).replace(/\.0$/, '').trim() : "";
         const assignedTo = rowValues[4] ? String(rowValues[4]).trim().toLowerCase() : "";
         if (activeUsersLowerSet.size > 0 && assignedTo && !activeUsersLowerSet.has(assignedTo)) return;
 
@@ -1225,13 +1236,18 @@ function DelegationDataPage() {
 
         // Map all columns — use module-level parser
         for (let i = 0; i < 23; i++) {
-          if (i === 0 || i === 6 || i === 10) {
+          if (i === 0 || i === 6 || i === 10 || i === 16) {
             rowData[`col${i}`] = rowValues[i]
               ? parseGoogleSheetsDateStr(String(rowValues[i]))
               : "";
           } else {
             rowData[`col${i}`] = rowValues[i] || "";
           }
+        }
+
+        // If task has an Update Date in col16 (Column Q), ensure col10 reflects that latest deadline
+        if (rowData["col16"] && (!rowData["col10"] || rowData["col10"] === rowData["col6"])) {
+          rowData["col10"] = rowData["col16"];
         }
 
         // If task was extended in history, ensure col10 reflects the latest target date
@@ -1241,7 +1257,7 @@ function DelegationDataPage() {
         }
 
         // Auto-correct Planned vs Pending status based on deadline date vs today
-        const deadlineStr = rowData["col10"] || rowData["col6"];
+        const deadlineStr = rowData["col16"] || rowData["col10"] || rowData["col6"];
         const deadlineDate = parseDateFromDDMMYYYY(deadlineStr);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
@@ -1612,7 +1628,8 @@ function DelegationDataPage() {
               return {
                 ...item,
                 col10: ext.newPlannedDate || item["col10"],
-                col13: "",
+                col16: ext.newPlannedDate || item["col16"],
+                col13: "Extend date",
                 col14: ext.newRemarks,
                 col20: isFuture ? "Planned" : "Pending",
               };
@@ -1639,7 +1656,8 @@ function DelegationDataPage() {
             return {
               ...item,
               col10: ext.newPlannedDate || item["col10"],
-              col13: "",
+              col16: ext.newPlannedDate || item["col16"],
+              col13: "Extend date",
               col14: ext.newRemarks,
               col20: isFuture ? "Planned" : "Pending",
             };
@@ -1964,20 +1982,24 @@ function DelegationDataPage() {
         updateFormData.append("sheetName", CONFIG.SOURCE_SHEET_NAME);
         updateFormData.append("action", "update");
         updateFormData.append("rowIndex", String(item._rowIndex));
+        updateFormData.append("taskId", String(item._taskId || item["col1"] || "").replace(/\.0$/, '').trim());
 
         const rowData = Array(23).fill("");
 
         if (isExtend) {
           if (formattedNextTargetDate) {
-            rowData[10] = formattedNextTargetDate; // Column K (Planned Date)
+            rowData[16] = formattedNextTargetDate; // Column Q (Update Date)
           }
-          rowData[13] = "__CLEAR__"; // Column N: Clear in DELEGATION sheet so it doesn't write "Extend date" into Column N and mess up sheet formulas
+          // IMPORTANT: Leave Column K (index 10) and Column N (index 13) empty ("")!
+          // In DELEGATION Google Sheet, Column K and Column N are ARRAYFORMULA columns.
+          // Writing text directly to Column K or Column N breaks the sheet with:
+          // "#REF! Error: Array result was not expanded because it would overwrite data in N..."
+          // When Column Q (Update Date) is filled, Google Sheets automatically updates Column K and Column N!
           if (remarksData[id]) {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
         } else if (isDone) {
           rowData[11] = dateForSubmission.formatted; // Column L (Actual Completion Date)
-          rowData[13] = (userRole === "admin" ? "Admin Done" : "Done"); // Column N (Status)
           if (remarksData[id]) {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
@@ -3004,7 +3026,8 @@ function DelegationDataPage() {
                     const histRecord = historyMapByTaskId.get(String(taskId !== undefined && taskId !== null ? taskId : "").trim());
                     const taskHistoryEntries = histRecord ? histRecord.entries : [];
                     let extensionCount = histRecord ? histRecord.extensionCount : 0;
-                    const isSheetExt = (account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim()) ||
+                    const isSheetExt = (account["col16"] && String(account["col16"]).trim() !== "") ||
+                      (account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim()) ||
                       (account["col13"] && String(account["col13"]).toLowerCase().includes("extend"));
                     if (isSheetExt && extensionCount === 0) {
                       extensionCount = 1;
@@ -3050,7 +3073,9 @@ function DelegationDataPage() {
                             </div>
                             <div>
                               <div className="text-xs text-gray-500">New Deadline</div>
-                              <div className="text-sm text-gray-900">{formatDateForDisplay(account["col10"])}</div>
+                              <div className="text-sm font-semibold text-purple-700">
+                                {formatDateForDisplay(account["col16"] || account["col10"])}
+                              </div>
                             </div>
                           </div>
 
@@ -3278,7 +3303,8 @@ function DelegationDataPage() {
                           const histRecord = historyMapByTaskId.get(String(taskId !== undefined && taskId !== null ? taskId : "").trim());
                           const taskHistoryEntries = histRecord ? histRecord.entries : [];
                           let extensionCount = histRecord ? histRecord.extensionCount : 0;
-                          const isSheetExt = (account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim()) ||
+                          const isSheetExt = (account["col16"] && String(account["col16"]).trim() !== "") ||
+                            (account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim()) ||
                             (account["col13"] && String(account["col13"]).toLowerCase().includes("extend"));
                           if (isSheetExt && extensionCount === 0) {
                             extensionCount = 1;
@@ -3445,12 +3471,12 @@ function DelegationDataPage() {
 
                               {/* 13. New Deadline Date */}
                               <td className="px-2 py-1.5 text-center whitespace-nowrap font-medium">
-                                {account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim() ? (
+                                {(account["col16"] && String(account["col16"]).trim() !== "") || (account["col10"] && account["col6"] && String(account["col10"]).trim() !== String(account["col6"]).trim()) ? (
                                   <span className="inline-block px-1.5 py-0.5 rounded text-[11px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                                    {formatDateForDisplay(account["col10"])}
+                                    {formatDateForDisplay(account["col16"] || account["col10"])}
                                   </span>
                                 ) : (
-                                  <span className="text-gray-700">{formatDateForDisplay(account["col10"]) || "—"}</span>
+                                  <span className="text-gray-700">{formatDateForDisplay(account["col16"] || account["col10"]) || "—"}</span>
                                 )}
                               </td>
 
@@ -3725,7 +3751,7 @@ function DelegationDataPage() {
                   <div>
                     <span className="text-[10px] text-gray-500 font-semibold uppercase">New Deadline Date</span>
                     <p className="font-bold text-emerald-700 mt-0.5">
-                      {formatDateForDisplay(extensionModal.task["col10"]) || "—"}
+                      {formatDateForDisplay(extensionModal.task["col16"] || extensionModal.task["col10"]) || "—"}
                     </p>
                   </div>
                 </div>
@@ -3787,14 +3813,14 @@ function DelegationDataPage() {
                       })}
                     </div>
                   ) : (
-                    extensionModal.task["col10"] && extensionModal.task["col6"] && String(extensionModal.task["col10"]).trim() !== String(extensionModal.task["col6"]).trim() ? (
+                    (extensionModal.task["col16"] && String(extensionModal.task["col16"]).trim() !== "") || (extensionModal.task["col10"] && extensionModal.task["col6"] && String(extensionModal.task["col10"]).trim() !== String(extensionModal.task["col6"]).trim()) ? (
                       <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-900">
                         <p className="font-bold text-xs flex items-center gap-1">
                           <span>🔄</span>
                           <span>Deadline Extended in Schedule</span>
                         </p>
                         <p className="text-[11px] text-amber-800 mt-1">
-                          Original Deadline: <strong className="font-bold">{formatDateForDisplay(extensionModal.task["col6"]) || "—"}</strong> → Extended Target Date: <strong className="font-bold text-purple-700">{formatDateForDisplay(extensionModal.task["col10"]) || "—"}</strong>
+                          Original Deadline: <strong className="font-bold">{formatDateForDisplay(extensionModal.task["col6"]) || "—"}</strong> → Extended Target Date: <strong className="font-bold text-purple-700">{formatDateForDisplay(extensionModal.task["col16"] || extensionModal.task["col10"]) || "—"}</strong>
                         </p>
                         <p className="text-[10px] text-amber-700 mt-0.5">Current Status: {extensionModal.task["col13"] || extensionModal.task["col20"] || "Extend date"}</p>
                       </div>

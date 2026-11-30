@@ -751,6 +751,26 @@ var convertedStartDate = task.startDate ? convertDDMMYYYYToDate(task.startDate) 
       var rowIndex = parseInt(params.rowIndex);
       var rowData = JSON.parse(params.rowData);
       
+      // Look up exact row by Task ID in Column B if taskId is available
+      var taskId = params.taskId ? String(params.taskId).replace(/\.0$/, '').trim() : '';
+      if (!taskId && rowData && rowData[1]) {
+        taskId = String(rowData[1]).replace(/\.0$/, '').trim();
+      }
+      
+      if (taskId) {
+        var lastRow = sheet.getLastRow();
+        if (lastRow >= 2) {
+          var idValues = sheet.getRange(2, 2, lastRow - 1, 1).getValues();
+          for (var r = 0; r < idValues.length; r++) {
+            var cellTaskId = String(idValues[r][0]).replace(/\.0$/, '').trim();
+            if (cellTaskId === taskId) {
+              rowIndex = r + 2;
+              break;
+            }
+          }
+        }
+      }
+
       if (isNaN(rowIndex) || rowIndex < 2) {
         throw new Error("Invalid row index for update: " + rowIndex);
       }
@@ -758,16 +778,16 @@ var convertedStartDate = task.startDate ? convertDDMMYYYYToDate(task.startDate) 
       for (var i = 0; i < rowData.length; i++) {
         if (rowData[i] === '__CLEAR__') {
           var cellToClear = sheet.getRange(rowIndex, i + 1);
-          cellToClear.setValue('');
+          cellToClear.clearContent();
           continue;
         }
 
         if (rowData[i] !== '') {
-          // UPDATED: Enhanced date conversion during update for Timestamp (0), Start Date (6), Planned Date (10), Actual (11)
+          // UPDATED: Enhanced date conversion during update for Timestamp (0), Start Date (6), Planned Date (10), Actual (11), Update Date (16)
           var valueToSet = rowData[i];
 
           // Convert dates for specific columns
-          if (i === 0 || i === 6 || i === 10 || i === 11) {
+          if (i === 0 || i === 6 || i === 10 || i === 11 || i === 16) {
             valueToSet = convertDateToGoogleSheets(rowData[i]);
           }
 
@@ -775,7 +795,7 @@ var convertedStartDate = task.startDate ? convertDDMMYYYYToDate(task.startDate) 
           cell.setValue(valueToSet);
 
           // Format date columns
-          if (i === 0 || i === 6 || i === 10 || i === 11) {
+          if (i === 0 || i === 6 || i === 10 || i === 11 || i === 16) {
             cell.setNumberFormat('dd/mm/yyyy');
           }
         }
