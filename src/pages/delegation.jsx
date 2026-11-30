@@ -1992,14 +1992,13 @@ function DelegationDataPage() {
         const rowData = Array(23).fill("");
 
         if (isExtend) {
-          if (formattedNextTargetDate) {
-            rowData[16] = formattedNextTargetDate; // Column Q (Update Date)
-          }
-          // IMPORTANT: Leave Column K (index 10) and Column N (index 13) empty ("")!
-          // In DELEGATION Google Sheet, Column K and Column N are ARRAYFORMULA columns.
-          // Writing text directly to Column K or Column N breaks the sheet with:
-          // "#REF! Error: Array result was not expanded because it would overwrite data in N..."
-          // When Column Q (Update Date) is filled, Google Sheets automatically updates Column K and Column N!
+          // IMPORTANT: Do NOT write to Column Q (index 16), Column K (index 10), or Column N (index 13)!
+          // In the DELEGATION Google Sheet, Column Q (Update Date) is an ARRAYFORMULA that automatically
+          // pulls the Next Target Date from the "DELEGATION DONE" sheet (where batchInsertRows just inserted this task).
+          // Writing text/date directly into Column Q causes:
+          // "#REF! Error: Array result was not expanded because it would overwrite data in Q..."
+          // which wipes out all update dates and planned dates across all rows!
+          // When Column Q is left alone, Google Sheets automatically populates Column Q, K, and N!
           if (remarksData[id]) {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
