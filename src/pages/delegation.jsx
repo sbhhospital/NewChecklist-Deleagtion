@@ -1665,7 +1665,12 @@ function DelegationDataPage() {
           if (selectedItems.has(item._id)) {
             const st = statusData[item._id];
             if (st === "Done" || st === "Admin Done") {
-              return { ...item, col20: userRole === "admin" ? "Admin Done" : "Done" };
+              return {
+                ...item,
+                col11: dateForSubmission.formatted,
+                col13: userRole === "admin" ? "Admin Done" : "Done",
+                col20: userRole === "admin" ? "Admin Done" : "Done"
+              };
             }
           }
           return item;
@@ -1999,7 +2004,12 @@ function DelegationDataPage() {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
         } else if (isDone) {
-          rowData[11] = dateForSubmission.formatted; // Column L (Actual Completion Date)
+          // IMPORTANT: Do NOT write to Column L (index 11)!
+          // In the DELEGATION Google Sheet, Column L (Actual) is an ARRAYFORMULA that automatically
+          // retrieves completion dates from the "DELEGATION DONE" sheet (where batchInsertRows just inserted this task).
+          // Writing text/date directly into Column L causes:
+          // "#REF! Error: Array result was not expanded because it would overwrite data in L..."
+          // which wipes out all actual completion dates across all tasks in Column L!
           if (remarksData[id]) {
             rowData[14] = remarksData[id]; // Column O (Remarks)
           }
@@ -2007,6 +2017,10 @@ function DelegationDataPage() {
             rowData[19] = "Admin Done"; // Column T (Admin Done)
           }
         }
+
+        // Only send update to DELEGATION sheet if there is actual data to write (Remarks, Update Date, Admin Done)
+        const hasDataToUpdate = rowData.some((val) => val !== "");
+        if (!hasDataToUpdate) return;
 
         updateFormData.append("rowData", JSON.stringify(rowData));
 
