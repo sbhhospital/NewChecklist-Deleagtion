@@ -3254,10 +3254,12 @@ function DelegationDataPage() {
                         <th className="px-2 py-2 text-center font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap">
                           Task Start Date
                         </th>
-                        {/* 7. Extension Count & Date Action */}
-                        <th className="px-2 py-2 text-center font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
-                          Dates / Extensions
-                        </th>
+                        {/* 7. Extension Count & Date Action (Admin only) */}
+                        {userRole === "admin" && (
+                          <th className="px-2 py-2 text-center font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
+                            Dates / Extensions
+                          </th>
+                        )}
                         {/* 8. Task Score (Admin only) */}
                         {userRole === "admin" && (
                           <th className="px-2 py-2 text-left font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap">
@@ -3388,7 +3390,8 @@ function DelegationDataPage() {
                                 {formatDateForDisplay(account["col6"]) || "—"}
                               </td>
 
-                              {/* 7. Extension Count & Date Action (Popup) */}
+                              {/* 7. Extension Count & Date Action (Admin only) */}
+                              {userRole === "admin" && (
                               <td className="px-2 py-1.5 text-center whitespace-nowrap min-w-[130px]">
                                 <div className="inline-flex flex-col items-center gap-1">
                                   <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${extensionCount > 0 ? 'bg-amber-100 text-amber-800' : 'bg-gray-100 text-gray-600'
@@ -3409,6 +3412,7 @@ function DelegationDataPage() {
                                   </button>
                                 </div>
                               </td>
+                              )}
 
                               {/* 8. Task Score (Admin only) */}
                               {userRole === "admin" && (
