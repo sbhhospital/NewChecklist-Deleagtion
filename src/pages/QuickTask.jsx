@@ -7,512 +7,435 @@ import DelegationPage from "./delegation-data";
 import { fetchSheetData } from "../utils/sheetApi";
 
 export default function QuickTask() {
-    const [tasks, setTasks] = useState([]);
-    const [delegationTasks, setDelegationTasks] = useState([]);
-    const [inactiveUsers, setInactiveUsers] = useState(new Set());
-    const [loading, setLoading] = useState(false);
-    const [delegationLoading, setDelegationLoading] = useState(false);
-    const [userLoading, setUserLoading] = useState(true);
-    const [error, setError] = useState(null);
-    const [searchTerm, setSearchTerm] = useState("");
-    const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
-    const [activeTab, setActiveTab] = useState('checklist');
-    const [nameFilter, setNameFilter] = useState('');
-    const [freqFilter, setFreqFilter] = useState('');
-    const [currentUser, setCurrentUser] = useState(null);
-    const [userRole, setUserRole] = useState(null);
-    const [dropdownOpen, setDropdownOpen] = useState({
-        name: false,
-        frequency: false
-    });
-    const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false)
-    const [leaveStartDate, setLeaveStartDate] = useState("")
-    const [leaveEndDate, setLeaveEndDate] = useState("")
-    const [leaveEmployee, setLeaveEmployee] = useState("")
-    const [leaveTargetSheet, setLeaveTargetSheet] = useState("both")
-    const [isSubmittingLeave, setIsSubmittingLeave] = useState(false)
-    const [allStaffNames, setAllStaffNames] = useState([])
+  const [tasks, setTasks] = useState([]);
+  const [delegationTasks, setDelegationTasks] = useState([]);
+  const [inactiveUsers, setInactiveUsers] = useState(new Set());
+  const [loading, setLoading] = useState(false);
+  const [delegationLoading, setDelegationLoading] = useState(false);
+  const [userLoading, setUserLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+  const [activeTab, setActiveTab] = useState('checklist');
+  const [nameFilter, setNameFilter] = useState('');
+  const [freqFilter, setFreqFilter] = useState('');
+  const [currentUser, setCurrentUser] = useState(null);
+  const [userRole, setUserRole] = useState(null);
+  const [dropdownOpen, setDropdownOpen] = useState({
+    name: false,
+    frequency: false
+  });
 
-    const [funnyMsg, setFunnyMsg] = useState("🏥 Updating SBH Group of Hospitals analytics...")
-    useEffect(() => {
-        if (!loading && !delegationLoading) return
-        const messages = [
-            "🏥 Updating SBH Group of Hospitals analytics...",
-            "💼 Assembling the management team for synergy...",
-            "☕ NM is approving the latest entries... please hold!",
-            "📊 Polishing employee scorecards for the monthly review...",
-            "📁 Finding files that were definitely archived correctly...",
-            "📧 Drafting emails that could have been quick meetings...",
-            "✨ Boosting team performance metrics by 200%...",
-            "🍪 Stealing biscuits from the office breakroom..."
-        ]
-        let idx = 0;
-        const timer = setInterval(() => {
-            idx = (idx + 1) % messages.length
-            setFunnyMsg(messages[idx])
-        }, 2500)
-        return () => clearInterval(timer)
-    }, [loading, delegationLoading])
+  const [funnyMsg, setFunnyMsg] = useState("🏥 Updating SBH Group of Hospitals analytics...")
+  useEffect(() => {
+    if (!loading && !delegationLoading) return
+    const messages = [
+      "🏥 Updating SBH Group of Hospitals analytics...",
+      "💼 Assembling the management team for synergy...",
+      "☕ NM is approving the latest entries... please hold!",
+      "📊 Polishing employee scorecards for the monthly review...",
+      "📁 Finding files that were definitely archived correctly...",
+      "📧 Drafting emails that could have been quick meetings...",
+      "✨ Boosting team performance metrics by 200%...",
+      "🍪 Stealing biscuits from the office breakroom..."
+    ]
+    let idx = 0;
+    const timer = setInterval(() => {
+      idx = (idx + 1) % messages.length
+      setFunnyMsg(messages[idx])
+    }, 2500)
+    return () => clearInterval(timer)
+  }, [loading, delegationLoading])
 
-    const CONFIG = {
-        SHEET_ID: "1MvNdsblxNzREdV5kSgBo_78IusmQzilbar9pteufEz0",
-        WHATSAPP_SHEET: "Whatsapp", // For login credentials and user roles
-        CHECKLIST_SHEET: "Checklist", // For unique checklist tasks
-        DELEGATION_SHEET: "Delegation", // For delegation tasks
-        PAGE_CONFIG: {
-            title: "Task Management",
-            description: "Showing your tasks"
-        }
-    };
-
-    // Auto-detect current user from login session and get role from Whatsapp sheet
-    const fetchCurrentUser = useCallback(async () => {
-        try {
-            setUserLoading(true);
-            setError(null);
-
-            // Get user data from your login system (sessionStorage)
-            const loggedInUsername = sessionStorage.getItem('username');
-
-            console.log("Session data found:");
-            console.log("Username from session:", loggedInUsername);
-
-            if (!loggedInUsername) {
-                throw new Error("No user logged in. Please log in to access tasks.");
-            }
-
-            // Fetch user role from Whatsapp sheet
-            const data = await fetchSheetData(CONFIG.WHATSAPP_SHEET, {
-                spreadsheetId: CONFIG.SHEET_ID
-            });
-
-            if (data?.table?.rows) {
-                let foundUser = null;
-                const inactiveSet = new Set();
-                const activeNames = [];
-
-                // Skip header row and search for user
-                data.table.rows.slice(1).forEach((row) => {
-                    if (row.c) {
-                        const doerName = String(row.c[2]?.v || "").trim(); // Column C - Doer's Name
-                        const role = String(row.c[4]?.v || "user").toLowerCase().trim();
-
-                        if (role === "inactive" || role === "in active") {
-                            inactiveSet.add(doerName.toLowerCase().trim());
-                        } else if (doerName) {
-                            activeNames.push(doerName);
-                        }
-
-                        // Match by username (case-insensitive)
-                        if (doerName.toLowerCase().trim() === loggedInUsername.toLowerCase().trim()) {
-                            foundUser = {
-                                name: doerName,
-                                role: role,
-                                department: row.c[0]?.v || "", // Column A - Department
-                                givenBy: row.c[1]?.v || "", // Column B - Given By
-                                email: row.c[5]?.v || "" // Column F - ID/Email
-                            };
-                        }
-                    }
-                });
-                setInactiveUsers(inactiveSet);
-                setAllStaffNames([...new Set(activeNames)].sort());
-
-                if (foundUser) {
-                    setCurrentUser(foundUser.name);
-                    setUserRole(foundUser.role);
-                    console.log("User found in Whatsapp sheet:", foundUser);
-                } else {
-                    throw new Error(`User "${loggedInUsername}" not found in Whatsapp sheet. Please contact administrator.`);
-                }
-            } else {
-                throw new Error("Could not fetch user data from Whatsapp sheet");
-            }
-        } catch (err) {
-            console.error("Error fetching user:", err);
-            setError(err.message);
-        } finally {
-            setUserLoading(false);
-        }
-    }, []);
-
-    const handleLeaveSubmit = () => {
-        const today = new Date();
-        const yyyy = today.getFullYear();
-        const mm = String(today.getMonth() + 1).padStart(2, '0');
-        const dd = String(today.getDate()).padStart(2, '0');
-        const dateStr = `${yyyy}-${mm}-${dd}`;
-        setLeaveStartDate(dateStr);
-        setLeaveEndDate(dateStr);
-        setLeaveEmployee(currentUser || "");
-        setLeaveTargetSheet("both");
-        setIsLeaveModalOpen(true);
-    };
-
-    const confirmLeaveSubmit = async () => {
-        if (!leaveStartDate || !leaveEndDate) {
-            alert("Please select both start and end dates for the leave.");
-            return;
-        }
-
-        const startObj = new Date(leaveStartDate);
-        startObj.setHours(0, 0, 0, 0);
-        const endObj = new Date(leaveEndDate);
-        endObj.setHours(23, 59, 59, 999);
-
-        if (startObj > endObj) {
-            alert("Start date cannot be after end date.");
-            return;
-        }
-
-        const targetEmployee = leaveEmployee || currentUser || "";
-        if (!targetEmployee) {
-            alert("Please specify an employee.");
-            return;
-        }
-
-        setIsSubmittingLeave(true);
-        try {
-            const logParams = new URLSearchParams();
-            logParams.append("action", "applyLeave");
-            logParams.append("username", targetEmployee);
-            logParams.append("startDate", leaveStartDate);
-            logParams.append("endDate", leaveEndDate);
-            logParams.append("targetSheet", leaveTargetSheet);
-
-            const res = await fetch("https://script.google.com/macros/s/AKfycbwlEKO_SGplEReKLOdaCdpmztSXHDB_0oapI1dwiEY7qmuzvhScIvmXjB6_HLP8jFQL/exec", {
-                method: "POST",
-                body: logParams,
-            });
-            const result = await res.json();
-            
-            if (!result.success) {
-                alert(result.error || "Failed to apply leave.");
-                return;
-            }
-
-            alert(result.message || "Leave applied successfully!");
-            setIsLeaveModalOpen(false);
-            setLeaveStartDate("");
-            setLeaveEndDate("");
-            setLeaveTargetSheet("both");
-            window.location.reload();
-
-        } catch (error) {
-            console.error("Error submitting Leave:", error);
-            alert("Error occurred during Leave submission. Please try again.");
-        } finally {
-            setIsSubmittingLeave(false);
-        }
-    };
-
-    const fetchChecklistData = useCallback(async () => {
-        if (!currentUser || userLoading) return;
-
-        try {
-            setLoading(true);
-
-            // Fetch from Checklist sheet
-            const data = await fetchSheetData(CONFIG.CHECKLIST_SHEET, {
-                spreadsheetId: CONFIG.SHEET_ID
-            });
-
-            if (data?.table?.rows) {
-                const rows = data.table.rows.slice(1); // Skip header
-
-                // Map columns according to your specification (C-J from Checklist sheet)
-                const transformedData = rows.map((row, rowIndex) => {
-                    const baseData = {
-                        _id: `checklist_${rowIndex}_${Math.random().toString(36).substring(2, 15)}`,
-                        _rowIndex: rowIndex + 2,
-                        // Mapping columns C-J from Checklist sheet
-                        Department: row.c[2]?.v || "",          // Column C - Department
-                        'Given By': row.c[3]?.v || "",          // Column D - Given By
-                        Name: row.c[4]?.v || "",                // Column E - Name
-                        'Task Description': row.c[5]?.v || "",  // Column F - Task Description
-                        'Start Date': formatDate(row.c[6]?.v), // Column G - Start Date
-                        Frequency: row.c[7]?.v || "",           // Column H - Frequency
-                        Reminders: row.c[8]?.v || "",           // Column I - Reminders
-                        Attachment: row.c[9]?.v || "",          // Column J - Attachment
-                        Task: 'Checklist'
-                    };
-                    return baseData;
-                }).filter(item => {
-                    // Filter out rows where both Name and Task Description are empty
-                    return item.Name && item['Task Description'];
-                });
-
-                console.log(`Total checklist tasks before uniqueness filter:`, transformedData.length);
-
-                // Create unique tasks based on Name + Task Description combination
-                const uniqueTasksMap = new Map();
-                transformedData.forEach(task => {
-                    const key = `${task.Name?.toLowerCase().trim()}_${task['Task Description']?.toLowerCase().trim()}`;
-                    if (!uniqueTasksMap.has(key)) {
-                        uniqueTasksMap.set(key, task);
-                    }
-                });
-
-                const uniqueTasks = Array.from(uniqueTasksMap.values());
-                console.log(`Unique tasks after filtering:`, uniqueTasks.length);
-                console.log("User role:", userRole, "Current user:", currentUser);
-
-                // Apply role-based filtering
-                let filteredData;
-                if (userRole === 'admin') {
-                    // Admin sees all unique tasks except for inactive users
-                    filteredData = uniqueTasks.filter(item => {
-                        const itemName = (item.Name || '').toString().toLowerCase().trim();
-                        return !inactiveUsers.has(itemName);
-                    });
-                    console.log("Admin access: showing all unique checklist tasks (excluding inactive users)");
-                } else {
-                    // Regular user sees only their tasks (where Name matches current user)
-                    filteredData = uniqueTasks.filter(item => {
-                        const itemName = (item.Name || '').toString().toLowerCase().trim();
-                        const currentUserLower = currentUser.toLowerCase().trim();
-
-                        return itemName === currentUserLower;
-                    });
-                    console.log(`User access: filtered checklist tasks for ${currentUser}:`, filteredData.length);
-                }
-
-                setTasks(filteredData);
-            } else {
-                throw new Error("Invalid checklist data format");
-            }
-        } catch (err) {
-            console.error("Checklist fetch error:", err);
-            setError(err.message || "Failed to load checklist data");
-        } finally {
-            setLoading(false);
-        }
-    }, [currentUser, userRole, userLoading]);
-
-    const fetchDelegationData = useCallback(async () => {
-        if (!currentUser || userLoading) return;
-
-        try {
-            setDelegationLoading(true);
-
-            // Fetch from Delegation sheet
-            const data = await fetchSheetData(CONFIG.DELEGATION_SHEET, {
-                spreadsheetId: CONFIG.SHEET_ID
-            });
-
-            if (data?.table?.rows) {
-                const rows = data.table.rows.slice(1); // Skip header
-                const transformedData = rows.map((row, rowIndex) => {
-                    const baseData = {
-                        _id: `delegation_${rowIndex}_${Math.random().toString(36).substring(2, 15)}`,
-                        _rowIndex: rowIndex + 2,
-                        // Map columns from Delegation sheet (keep existing mapping)
-                        Timestamp: formatDate(row.c[0]?.v),
-                        'Task ID': row.c[1]?.v || "",
-                        Department: row.c[2]?.v || "",
-                        'Given By': row.c[3]?.v || "",
-                        Name: row.c[4]?.v || "",
-                        'Task Description': row.c[5]?.v || "",
-                        'Task Start Date': formatDate(row.c[6]?.v),
-                        Freq: row.c[7]?.v || "",
-                        'Enable Reminders': row.c[8]?.v || "",
-                        'Require Attachment': row.c[9]?.v || "",
-                    };
-                    return baseData;
-                });
-
-                console.log(`Total delegation tasks:`, transformedData.length);
-
-                // Apply role-based filtering (unchanged from original)
-                let filteredData;
-                if (userRole === 'admin') {
-                    // Admin sees all tasks except for inactive users
-                    filteredData = transformedData.filter(item => {
-                        const itemName = (item.Name || '').toString().toLowerCase().trim();
-                        return !inactiveUsers.has(itemName);
-                    });
-                    console.log("Admin access: showing all delegation tasks (excluding inactive users)");
-                } else {
-                    // Regular user sees only their tasks
-                    filteredData = transformedData.filter(item => {
-                        const itemName = (item.Name || '').toString().toLowerCase().trim();
-                        const itemGivenBy = (item['Given By'] || '').toString().toLowerCase().trim();
-                        const currentUserLower = currentUser.toLowerCase().trim();
-
-                        const isAssignedToUser = itemName === currentUserLower;
-                        const isGivenByUser = itemGivenBy === currentUserLower;
-
-                        return isAssignedToUser || isGivenByUser;
-                    });
-                    console.log(`User access: filtered delegation tasks for ${currentUser}:`, filteredData.length);
-                }
-
-                setDelegationTasks(filteredData);
-            } else {
-                throw new Error("Invalid delegation data format");
-            }
-        } catch (err) {
-            console.error("Delegation fetch error:", err);
-            setError(err.message || "Failed to load delegation data");
-        } finally {
-            setDelegationLoading(false);
-        }
-    }, [currentUser, userRole, userLoading]);
-
-    const formatDate = (dateValue) => {
-        if (!dateValue) return "";
-        try {
-            // Handle Google Sheets date format like "Date(2025,6,4)"
-            if (typeof dateValue === 'string' && dateValue.startsWith('Date(')) {
-                const match = dateValue.match(/Date\((\d+),(\d+),(\d+)\)/);
-                if (match) {
-                    const year = parseInt(match[1]);
-                    const month = parseInt(match[2]); // Note: Google Sheets month is 0-based like JS
-                    const day = parseInt(match[3]);
-                    const date = new Date(year, month, day);
-                    return format(date, 'dd/MM/yyyy');
-                }
-            }
-
-            // Handle regular date objects/strings
-            const date = new Date(dateValue);
-            if (!isNaN(date.getTime())) {
-                return format(date, 'dd/MM/yyyy');
-            }
-
-            return dateValue;
-        } catch {
-            return dateValue;
-        }
-    };
-
-    const requestSort = (key) => {
-        if (loading) return;
-        let direction = 'asc';
-        if (sortConfig.key === key && sortConfig.direction === 'asc') {
-            direction = 'desc';
-        }
-        setSortConfig({ key, direction });
-    };
-
-    const toggleDropdown = (dropdown) => {
-        setDropdownOpen(prev => ({
-            ...prev,
-            [dropdown]: !prev[dropdown]
-        }));
-    };
-
-    const handleNameFilterSelect = (name) => {
-        setNameFilter(name);
-        setDropdownOpen({ ...dropdownOpen, name: false });
-    };
-
-    const handleFrequencyFilterSelect = (freq) => {
-        setFreqFilter(freq);
-        setDropdownOpen({ ...dropdownOpen, frequency: false });
-    };
-
-    const clearNameFilter = () => {
-        setNameFilter('');
-        setDropdownOpen({ ...dropdownOpen, name: false });
-    };
-
-    const clearFrequencyFilter = () => {
-        setFreqFilter('');
-        setDropdownOpen({ ...dropdownOpen, frequency: false });
-    };
-
-    // Get filter options based on active tab
-    const getFilterOptions = () => {
-        const currentTasks = activeTab === 'checklist' ? tasks : delegationTasks;
-
-        const names = [...new Set(currentTasks.map(task => task.Name))]
-            .filter(name => name && typeof name === 'string' && name.trim() !== '');
-
-        // For checklist, use 'Frequency' field, for delegation use 'Freq'
-        const frequencies = activeTab === 'checklist'
-            ? [...new Set(currentTasks.map(task => task.Frequency))]
-                .filter(freq => freq && typeof freq === 'string' && freq.trim() !== '')
-            : [...new Set(currentTasks.map(task => task.Freq))]
-                .filter(freq => freq && typeof freq === 'string' && freq.trim() !== '');
-
-        return { names, frequencies };
-    };
-
-    const { names: currentNames, frequencies: currentFrequencies } = getFilterOptions();
-
-    // Reset filters when changing tabs
-    useEffect(() => {
-        setNameFilter('');
-        setFreqFilter('');
-        setDropdownOpen({ name: false, frequency: false });
-    }, [activeTab]);
-
-    const filteredChecklistTasks = tasks.filter(task => {
-        const nameFilterPass = !nameFilter || task.Name === nameFilter;
-        const freqFilterPass = !freqFilter || task.Frequency === freqFilter;
-        const searchTermPass = Object.values(task).some(
-            value => value && value.toString().toLowerCase().includes(searchTerm.toLowerCase())
-        );
-        return nameFilterPass && freqFilterPass && searchTermPass;
-    }).sort((a, b) => {
-        if (!sortConfig.key) return 0;
-        if (a[sortConfig.key] < b[sortConfig.key]) {
-            return sortConfig.direction === 'asc' ? -1 : 1;
-        }
-        if (a[sortConfig.key] > b[sortConfig.key]) {
-            return sortConfig.direction === 'asc' ? 1 : -1;
-        }
-        return 0;
-    });
-
-    // Auto-detect user on component mount
-    useEffect(() => {
-        fetchCurrentUser();
-    }, [fetchCurrentUser]);
-
-    // Fetch task data when user is loaded
-    useEffect(() => {
-        if (currentUser && userRole && !userLoading) {
-            console.log("Fetching data for user:", currentUser, "with role:", userRole);
-            fetchChecklistData();
-            fetchDelegationData();
-        }
-    }, [fetchChecklistData, fetchDelegationData, currentUser, userRole, userLoading]);
-
-    // Show error if user not found or not logged in
-    if (error) {
-        return (
-            <AdminLayout>
-                <div className="flex items-center justify-center min-h-screen">
-                    <div className="max-w-md mx-auto p-6 bg-white rounded-lg shadow-lg border border-red-200">
-                        <div className="text-center">
-                            <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
-                                <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 19c-.77.833.192 2.5 1.732 2.5z" />
-                                </svg>
-                            </div>
-                            <h3 className="text-lg font-medium text-gray-900 mb-2">Access Denied</h3>
-                            <p className="text-sm text-gray-600 mb-4">{error}</p>
-                            <button
-                                onClick={() => window.location.href = '/login'}
-                                className="w-full bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 transition-colors"
-                            >
-                                Go to Login
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </AdminLayout>
-        );
+  const CONFIG = {
+    SHEET_ID: "1MvNdsblxNzREdV5kSgBo_78IusmQzilbar9pteufEz0",
+    WHATSAPP_SHEET: "Whatsapp", // For login credentials and user roles
+    CHECKLIST_SHEET: "Checklist", // For unique checklist tasks
+    DELEGATION_SHEET: "Delegation", // For delegation tasks
+    PAGE_CONFIG: {
+      title: "Task Management",
+      description: "Showing your tasks"
     }
+  };
 
-    const isAnyLoading = userLoading || loading || delegationLoading;
+  // Auto-detect current user from login session and get role from Whatsapp sheet
+  const fetchCurrentUser = useCallback(async () => {
+    try {
+      setUserLoading(true);
+      setError(null);
 
+      // Get user data from your login system (sessionStorage)
+      const loggedInUsername = sessionStorage.getItem('username');
+
+      console.log("Session data found:");
+      console.log("Username from session:", loggedInUsername);
+
+      if (!loggedInUsername) {
+        throw new Error("No user logged in. Please log in to access tasks.");
+      }
+
+      // Fetch user role from Whatsapp sheet
+      const data = await fetchSheetData(CONFIG.WHATSAPP_SHEET, {
+        spreadsheetId: CONFIG.SHEET_ID
+      });
+
+      if (data?.table?.rows) {
+        let foundUser = null;
+        const inactiveSet = new Set();
+        const activeNames = [];
+
+        // Skip header row and search for user
+        data.table.rows.slice(1).forEach((row) => {
+          if (row.c) {
+            const doerName = String(row.c[2]?.v || "").trim(); // Column C - Doer's Name
+            const role = String(row.c[4]?.v || "user").toLowerCase().trim();
+
+            if (role === "inactive" || role === "in active") {
+              inactiveSet.add(doerName.toLowerCase().trim());
+            } else if (doerName) {
+              activeNames.push(doerName);
+            }
+
+            // Match by username (case-insensitive)
+            if (doerName.toLowerCase().trim() === loggedInUsername.toLowerCase().trim()) {
+              foundUser = {
+                name: doerName,
+                role: role,
+                department: row.c[0]?.v || "", // Column A - Department
+                givenBy: row.c[1]?.v || "", // Column B - Given By
+                email: row.c[5]?.v || "" // Column F - ID/Email
+              };
+            }
+          }
+        });
+        setInactiveUsers(inactiveSet);
+        setAllStaffNames([...new Set(activeNames)].sort());
+
+        if (foundUser) {
+          setCurrentUser(foundUser.name);
+          setUserRole(foundUser.role);
+          console.log("User found in Whatsapp sheet:", foundUser);
+        } else {
+          throw new Error(`User "${loggedInUsername}" not found in Whatsapp sheet. Please contact administrator.`);
+        }
+      } else {
+        throw new Error("Could not fetch user data from Whatsapp sheet");
+      }
+    } catch (err) {
+      console.error("Error fetching user:", err);
+      setError(err.message);
+    } finally {
+      setUserLoading(false);
+    }
+  }, []);
+
+  const fetchChecklistData = useCallback(async () => {
+    if (!currentUser || userLoading) return;
+
+    try {
+      setLoading(true);
+
+      // Fetch from Checklist sheet
+      const data = await fetchSheetData(CONFIG.CHECKLIST_SHEET, {
+        spreadsheetId: CONFIG.SHEET_ID
+      });
+
+      if (data?.table?.rows) {
+        const rows = data.table.rows.slice(1); // Skip header
+
+        // Map columns according to your specification (C-J from Checklist sheet)
+        const transformedData = rows.map((row, rowIndex) => {
+          const baseData = {
+            _id: `checklist_${rowIndex}_${Math.random().toString(36).substring(2, 15)}`,
+            _rowIndex: rowIndex + 2,
+            // Mapping columns C-J from Checklist sheet
+            Department: row.c[2]?.v || "",          // Column C - Department
+            'Given By': row.c[3]?.v || "",          // Column D - Given By
+            Name: row.c[4]?.v || "",                // Column E - Name
+            'Task Description': row.c[5]?.v || "",  // Column F - Task Description
+            'Start Date': formatDate(row.c[6]?.v), // Column G - Start Date
+            Frequency: row.c[7]?.v || "",           // Column H - Frequency
+            Reminders: row.c[8]?.v || "",           // Column I - Reminders
+            Attachment: row.c[9]?.v || "",          // Column J - Attachment
+            Task: 'Checklist'
+          };
+          return baseData;
+        }).filter(item => {
+          // Filter out rows where both Name and Task Description are empty
+          return item.Name && item['Task Description'];
+        });
+
+        console.log(`Total checklist tasks before uniqueness filter:`, transformedData.length);
+
+        // Create unique tasks based on Name + Task Description combination
+        const uniqueTasksMap = new Map();
+        transformedData.forEach(task => {
+          const key = `${task.Name?.toLowerCase().trim()}_${task['Task Description']?.toLowerCase().trim()}`;
+          if (!uniqueTasksMap.has(key)) {
+            uniqueTasksMap.set(key, task);
+          }
+        });
+
+        const uniqueTasks = Array.from(uniqueTasksMap.values());
+        console.log(`Unique tasks after filtering:`, uniqueTasks.length);
+        console.log("User role:", userRole, "Current user:", currentUser);
+
+        // Apply role-based filtering
+        let filteredData;
+        if (userRole === 'admin') {
+          // Admin sees all unique tasks except for inactive users
+          filteredData = uniqueTasks.filter(item => {
+            const itemName = (item.Name || '').toString().toLowerCase().trim();
+            return !inactiveUsers.has(itemName);
+          });
+          console.log("Admin access: showing all unique checklist tasks (excluding inactive users)");
+        } else {
+          // Regular user sees only their tasks (where Name matches current user)
+          filteredData = uniqueTasks.filter(item => {
+            const itemName = (item.Name || '').toString().toLowerCase().trim();
+            const currentUserLower = currentUser.toLowerCase().trim();
+
+            return itemName === currentUserLower;
+          });
+          console.log(`User access: filtered checklist tasks for ${currentUser}:`, filteredData.length);
+        }
+
+        setTasks(filteredData);
+      } else {
+        throw new Error("Invalid checklist data format");
+      }
+    } catch (err) {
+      console.error("Checklist fetch error:", err);
+      setError(err.message || "Failed to load checklist data");
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUser, userRole, userLoading]);
+
+  const fetchDelegationData = useCallback(async () => {
+    if (!currentUser || userLoading) return;
+
+    try {
+      setDelegationLoading(true);
+
+      // Fetch from Delegation sheet
+      const data = await fetchSheetData(CONFIG.DELEGATION_SHEET, {
+        spreadsheetId: CONFIG.SHEET_ID
+      });
+
+      if (data?.table?.rows) {
+        const rows = data.table.rows.slice(1); // Skip header
+        const transformedData = rows.map((row, rowIndex) => {
+          const baseData = {
+            _id: `delegation_${rowIndex}_${Math.random().toString(36).substring(2, 15)}`,
+            _rowIndex: rowIndex + 2,
+            // Map columns from Delegation sheet (keep existing mapping)
+            Timestamp: formatDate(row.c[0]?.v),
+            'Task ID': row.c[1]?.v || "",
+            Department: row.c[2]?.v || "",
+            'Given By': row.c[3]?.v || "",
+            Name: row.c[4]?.v || "",
+            'Task Description': row.c[5]?.v || "",
+            'Task Start Date': formatDate(row.c[6]?.v),
+            Freq: row.c[7]?.v || "",
+            'Enable Reminders': row.c[8]?.v || "",
+            'Require Attachment': row.c[9]?.v || "",
+          };
+          return baseData;
+        });
+
+        console.log(`Total delegation tasks:`, transformedData.length);
+
+        // Apply role-based filtering (unchanged from original)
+        let filteredData;
+        if (userRole === 'admin') {
+          // Admin sees all tasks except for inactive users
+          filteredData = transformedData.filter(item => {
+            const itemName = (item.Name || '').toString().toLowerCase().trim();
+            return !inactiveUsers.has(itemName);
+          });
+          console.log("Admin access: showing all delegation tasks (excluding inactive users)");
+        } else {
+          // Regular user sees only their tasks
+          filteredData = transformedData.filter(item => {
+            const itemName = (item.Name || '').toString().toLowerCase().trim();
+            const itemGivenBy = (item['Given By'] || '').toString().toLowerCase().trim();
+            const currentUserLower = currentUser.toLowerCase().trim();
+
+            const isAssignedToUser = itemName === currentUserLower;
+            const isGivenByUser = itemGivenBy === currentUserLower;
+
+            return isAssignedToUser || isGivenByUser;
+          });
+          console.log(`User access: filtered delegation tasks for ${currentUser}:`, filteredData.length);
+        }
+
+        setDelegationTasks(filteredData);
+      } else {
+        throw new Error("Invalid delegation data format");
+      }
+    } catch (err) {
+      console.error("Delegation fetch error:", err);
+      setError(err.message || "Failed to load delegation data");
+    } finally {
+      setDelegationLoading(false);
+    }
+  }, [currentUser, userRole, userLoading]);
+
+  const formatDate = (dateValue) => {
+    if (!dateValue) return "";
+    try {
+      // Handle Google Sheets date format like "Date(2025,6,4)"
+      if (typeof dateValue === 'string' && dateValue.startsWith('Date(')) {
+        const match = dateValue.match(/Date\((\d+),(\d+),(\d+)\)/);
+        if (match) {
+          const year = parseInt(match[1]);
+          const month = parseInt(match[2]); // Note: Google Sheets month is 0-based like JS
+          const day = parseInt(match[3]);
+          const date = new Date(year, month, day);
+          return format(date, 'dd/MM/yyyy');
+        }
+      }
+
+      // Handle regular date objects/strings
+      const date = new Date(dateValue);
+      if (!isNaN(date.getTime())) {
+        return format(date, 'dd/MM/yyyy');
+      }
+
+      return dateValue;
+    } catch {
+      return dateValue;
+    }
+  };
+
+  const requestSort = (key) => {
+    if (loading) return;
+    let direction = 'asc';
+    if (sortConfig.key === key && sortConfig.direction === 'asc') {
+      direction = 'desc';
+    }
+    setSortConfig({ key, direction });
+  };
+
+  const toggleDropdown = (dropdown) => {
+    setDropdownOpen(prev => ({
+      ...prev,
+      [dropdown]: !prev[dropdown]
+    }));
+  };
+
+  const handleNameFilterSelect = (name) => {
+    setNameFilter(name);
+    setDropdownOpen({ ...dropdownOpen, name: false });
+  };
+
+  const handleFrequencyFilterSelect = (freq) => {
+    setFreqFilter(freq);
+    setDropdownOpen({ ...dropdownOpen, frequency: false });
+  };
+
+  const clearNameFilter = () => {
+    setNameFilter('');
+    setDropdownOpen({ ...dropdownOpen, name: false });
+  };
+
+  const clearFrequencyFilter = () => {
+    setFreqFilter('');
+    setDropdownOpen({ ...dropdownOpen, frequency: false });
+  };
+
+  // Get filter options based on active tab
+  const getFilterOptions = () => {
+    const currentTasks = activeTab === 'checklist' ? tasks : delegationTasks;
+
+    const names = [...new Set(currentTasks.map(task => task.Name))]
+      .filter(name => name && typeof name === 'string' && name.trim() !== '');
+
+    // For checklist, use 'Frequency' field, for delegation use 'Freq'
+    const frequencies = activeTab === 'checklist'
+      ? [...new Set(currentTasks.map(task => task.Frequency))]
+        .filter(freq => freq && typeof freq === 'string' && freq.trim() !== '')
+      : [...new Set(currentTasks.map(task => task.Freq))]
+        .filter(freq => freq && typeof freq === 'string' && freq.trim() !== '');
+
+    return { names, frequencies };
+  };
+
+  const { names: currentNames, frequencies: currentFrequencies } = getFilterOptions();
+
+  // Reset filters when changing tabs
+  useEffect(() => {
+    setNameFilter('');
+    setFreqFilter('');
+    setDropdownOpen({ name: false, frequency: false });
+  }, [activeTab]);
+
+  const filteredChecklistTasks = tasks.filter(task => {
+    const nameFilterPass = !nameFilter || task.Name === nameFilter;
+    const freqFilterPass = !freqFilter || task.Frequency === freqFilter;
+    const searchTermPass = Object.values(task).some(
+      value => value && value.toString().toLowerCase().includes(searchTerm.toLowerCase())
+    );
+    return nameFilterPass && freqFilterPass && searchTermPass;
+  }).sort((a, b) => {
+    if (!sortConfig.key) return 0;
+    if (a[sortConfig.key] < b[sortConfig.key]) {
+      return sortConfig.direction === 'asc' ? -1 : 1;
+    }
+    if (a[sortConfig.key] > b[sortConfig.key]) {
+      return sortConfig.direction === 'asc' ? 1 : -1;
+    }
+    return 0;
+  });
+
+  // Auto-detect user on component mount
+  useEffect(() => {
+    fetchCurrentUser();
+  }, [fetchCurrentUser]);
+
+  // Fetch task data when user is loaded
+  useEffect(() => {
+    if (currentUser && userRole && !userLoading) {
+      console.log("Fetching data for user:", currentUser, "with role:", userRole);
+      fetchChecklistData();
+      fetchDelegationData();
+    }
+  }, [fetchChecklistData, fetchDelegationData, currentUser, userRole, userLoading]);
+
+  // Show error if user not found or not logged in
+  if (error) {
     return (
       <AdminLayout>
-        <div className="relative min-h-[500px]">
-          <div className="sticky top-0 z-30 bg-white pb-4 border-b border-gray-200">
+        <div className="flex items-center justify-center min-h-screen">
+          <div className="max-w-md mx-auto p-6 bg-white rounded-lg shadow-lg border border-red-200">
+            <div className="text-center">
+              <div className="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-red-100 mb-4">
+                <svg className="h-6 w-6 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.732 19c-.77.833.192 2.5 1.732 2.5z" />
+                </svg>
+              </div>
+              <h3 className="text-lg font-medium text-gray-900 mb-2">Access Denied</h3>
+              <p className="text-sm text-gray-600 mb-4">{error}</p>
+              <button
+                onClick={() => window.location.href = '/login'}
+                className="w-full bg-purple-600 text-white px-4 py-2 rounded-md hover:bg-purple-700 transition-colors"
+              >
+                Go to Login
+              </button>
+            </div>
+          </div>
+        </div>
+      </AdminLayout>
+    );
+  }
+
+  const isAnyLoading = userLoading || loading || delegationLoading;
+
+  return (
+    <AdminLayout>
+      <div className="relative min-h-[500px]">
+        <div className="sticky top-0 z-30 bg-white pb-4 border-b border-gray-200">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-purple-700 pl-3">
@@ -526,34 +449,24 @@ export default function QuickTask() {
             <div className="flex flex-col sm:flex-row gap-5 w-full sm:w-auto">
               <div className="flex border border-purple-200 rounded-md overflow-hidden self-start">
                 <button
-                  className={`px-4 py-2 text-sm font-medium transition-colors duration-300 ${
-                    activeTab === "checklist"
+                  className={`px-4 py-2 text-sm font-medium transition-colors duration-300 ${activeTab === "checklist"
                       ? "bg-purple-600 text-white"
                       : "bg-white text-purple-600 hover:bg-purple-50"
-                  }`}
+                    }`}
                   onClick={() => setActiveTab("checklist")}
                 >
                   Checklist
                 </button>
                 <button
-                  className={`px-4 py-2 text-sm font-medium transition-colors duration-300 ${
-                    activeTab === "delegation"
+                  className={`px-4 py-2 text-sm font-medium transition-colors duration-300 ${activeTab === "delegation"
                       ? "bg-purple-600 text-white"
                       : "bg-white text-purple-600 hover:bg-purple-50"
-                  }`}
+                    }`}
                   onClick={() => setActiveTab("delegation")}
                 >
                   Delegation
                 </button>
               </div>
-
-              <button
-                onClick={handleLeaveSubmit}
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold rounded-md transition-colors"
-              >
-                <Calendar className="h-4 w-4" />
-                Apply Leave
-              </button>
 
               <div className="relative flex-1 min-w-[200px]">
                 <Search
@@ -580,9 +493,8 @@ export default function QuickTask() {
                     {nameFilter || "Filter by Name"}
                     <ChevronDown
                       size={16}
-                      className={`transition-transform ${
-                        dropdownOpen.name ? "rotate-180" : ""
-                      }`}
+                      className={`transition-transform ${dropdownOpen.name ? "rotate-180" : ""
+                        }`}
                     />
                   </button>
                   {dropdownOpen.name && (
@@ -590,11 +502,10 @@ export default function QuickTask() {
                       <div className="py-1">
                         <button
                           onClick={clearNameFilter}
-                          className={`block w-full text-left px-4 py-2 text-sm ${
-                            !nameFilter
+                          className={`block w-full text-left px-4 py-2 text-sm ${!nameFilter
                               ? "bg-purple-100 text-purple-900"
                               : "text-gray-700 hover:bg-gray-100"
-                          }`}
+                            }`}
                         >
                           All Names
                         </button>
@@ -602,11 +513,10 @@ export default function QuickTask() {
                           <button
                             key={name}
                             onClick={() => handleNameFilterSelect(name)}
-                            className={`block w-full text-left px-4 py-2 text-sm ${
-                              nameFilter === name
+                            className={`block w-full text-left px-4 py-2 text-sm ${nameFilter === name
                                 ? "bg-purple-100 text-purple-900"
                                 : "text-gray-700 hover:bg-gray-100"
-                            }`}
+                              }`}
                           >
                             {name}
                           </button>
@@ -625,9 +535,8 @@ export default function QuickTask() {
                     {freqFilter || "Filter by Frequency"}
                     <ChevronDown
                       size={16}
-                      className={`transition-transform ${
-                        dropdownOpen.frequency ? "rotate-180" : ""
-                      }`}
+                      className={`transition-transform ${dropdownOpen.frequency ? "rotate-180" : ""
+                        }`}
                     />
                   </button>
                   {dropdownOpen.frequency && (
@@ -635,11 +544,10 @@ export default function QuickTask() {
                       <div className="py-1">
                         <button
                           onClick={clearFrequencyFilter}
-                          className={`block w-full text-left px-4 py-2 text-sm ${
-                            !freqFilter
+                          className={`block w-full text-left px-4 py-2 text-sm ${!freqFilter
                               ? "bg-purple-100 text-purple-900"
                               : "text-gray-700 hover:bg-gray-100"
-                          }`}
+                            }`}
                         >
                           All Frequencies
                         </button>
@@ -647,11 +555,10 @@ export default function QuickTask() {
                           <button
                             key={freq}
                             onClick={() => handleFrequencyFilterSelect(freq)}
-                            className={`block w-full text-left px-4 py-2 text-sm ${
-                              freqFilter === freq
+                            className={`block w-full text-left px-4 py-2 text-sm ${freqFilter === freq
                                 ? "bg-purple-100 text-purple-900"
                                 : "text-gray-700 hover:bg-gray-100"
-                            }`}
+                              }`}
                           >
                             {freq}
                           </button>
@@ -735,13 +642,11 @@ export default function QuickTask() {
                         ].map((column) => (
                           <th
                             key={column.label}
-                            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${
-                              column.bg || ""
-                            } ${column.minWidth || ""} ${
-                              column.key
+                            className={`px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider ${column.bg || ""
+                              } ${column.minWidth || ""} ${column.key
                                 ? "cursor-pointer hover:bg-gray-100"
                                 : ""
-                            }`}
+                              }`}
                             onClick={() =>
                               column.key && requestSort(column.key)
                             }
@@ -782,15 +687,14 @@ export default function QuickTask() {
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                               <span
-                                className={`px-2 py-1 rounded-full text-xs ${
-                                  task.Frequency === "Daily"
+                                className={`px-2 py-1 rounded-full text-xs ${task.Frequency === "Daily"
                                     ? "bg-blue-100 text-blue-800"
                                     : task.Frequency === "Weekly"
-                                    ? "bg-green-100 text-green-800"
-                                    : task.Frequency === "Monthly"
-                                    ? "bg-purple-100 text-purple-800"
-                                    : "bg-gray-100 text-gray-800"
-                                }`}
+                                      ? "bg-green-100 text-green-800"
+                                      : task.Frequency === "Monthly"
+                                        ? "bg-purple-100 text-purple-800"
+                                        : "bg-gray-100 text-gray-800"
+                                  }`}
                               >
                                 {task.Frequency || "—"}
                               </span>
@@ -812,8 +716,8 @@ export default function QuickTask() {
                             {searchTerm || nameFilter || freqFilter
                               ? "No tasks matching your filters"
                               : userRole === "admin"
-                              ? "No unique tasks available"
-                              : "No unique tasks assigned to you"}
+                                ? "No unique tasks available"
+                                : "No unique tasks assigned to you"}
                           </td>
                         </tr>
                       )}
@@ -838,87 +742,7 @@ export default function QuickTask() {
             )}
           </>
         )}
-
-        {isLeaveModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
-            <div className="bg-white rounded-lg shadow-xl p-6 max-w-md w-full mx-4">
-              <h2 className="text-xl font-bold text-gray-800 mb-4 font-sans">Apply Leave</h2>
-              
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Applying Leave For</label>
-                {userRole === "admin" ? (
-                  <select
-                    value={leaveEmployee}
-                    onChange={(e) => setLeaveEmployee(e.target.value)}
-                    className="w-full border border-gray-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-purple-500 font-medium text-slate-800"
-                  >
-                    <option value="">Select Employee...</option>
-                    {allStaffNames.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    value={currentUser ? currentUser : ''}
-                    disabled={true}
-                    className="w-full border border-gray-300 rounded-md p-2 bg-gray-100 text-gray-500 font-medium cursor-not-allowed"
-                  />
-                )}
-              </div>
-
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Apply Leave To</label>
-                <select
-                  value={leaveTargetSheet}
-                  onChange={(e) => setLeaveTargetSheet(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-purple-500 font-medium text-slate-800"
-                >
-                  <option value="both">Both (Checklist & Delegation)</option>
-                  <option value="Checklist">Checklist Only</option>
-                  <option value="DELEGATION">Delegation Only</option>
-                </select>
-              </div>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
-                <input
-                  type="date"
-                  value={leaveStartDate}
-                  onChange={(e) => setLeaveStartDate(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
-                <input
-                  type="date"
-                  value={leaveEndDate}
-                  onChange={(e) => setLeaveEndDate(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md p-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-                />
-              </div>
-              <div className="flex justify-end space-x-4">
-                <button
-                  onClick={() => setIsLeaveModalOpen(false)}
-                  className="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 transition-colors font-bold text-xs"
-                  disabled={isSubmittingLeave}
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={confirmLeaveSubmit}
-                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-md transition-colors font-bold text-xs"
-                  disabled={isSubmittingLeave}
-                >
-                  {isSubmittingLeave ? "Submitting..." : "Confirm Leave"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-        </div>
-      </AdminLayout>
-    );
-}
+      </div>
+    </AdminLayout>
+  );
+}

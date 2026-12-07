@@ -1344,6 +1344,10 @@ function processChecklistAndGenerateTasks() {
     var processedItems = [];
     var newTasksList = [];
     
+    // Cache Leaves data to skip checklist generation for users on leave
+    var leavesSheet = ss.getSheetByName("Leaves");
+    var leavesCached = leavesSheet ? leavesSheet.getDataRange().getValues() : [];
+
     // Read all Column 17 (Column Q) values to update in bulk
     var lastGeneratedDatesCol = [];
     for (var r = 0; r < checklistData.length; r++) {
@@ -1357,6 +1361,10 @@ function processChecklistAndGenerateTasks() {
       var doer = String(row[4]).trim().toLowerCase(); // Column E (index 4)
       if (doer && inactiveUsers[doer]) {
         Logger.log("Skipping checklist task generation for inactive user: " + doer);
+        continue;
+      }
+      if (doer && isUserOnLeave(ss, doer, todayString, leavesCached)) {
+        Logger.log("Skipping checklist task generation for user on leave: " + doer);
         continue;
       }
       
@@ -2750,47 +2758,94 @@ function applyLeave(username, startDate, endDate, targetSheet) {
     
     var timestamp = new Date();
     
-    // 2. Mark matching tasks in Checklist / DELEGATION sheets as "Leave" directly in the backend
+    // 2. Handle Checklist & DELEGATION tasks safely without breaking ARRAYFORMULAs
     var todayObj = new Date();
     var todayFormatted = Utilities.formatDate(todayObj, Session.getScriptTimeZone(), "dd/MM/yyyy");
-    
-    var sheetsToUpdate = [];
-    if (targetSheet === "both" || targetSheet === "Checklist") sheetsToUpdate.push("Checklist");
-    if (targetSheet === "both" || targetSheet === "DELEGATION") sheetsToUpdate.push("DELEGATION");
-    
+    var effectiveTarget = targetSheet ? targetSheet.toLowerCase() : "both";
     var totalTasksUpdated = 0;
-    
-    sheetsToUpdate.forEach(function(sheetName) {
-      var tSheet = ss.getSheetByName(sheetName);
-      if (tSheet) {
-        var tData = tSheet.getDataRange().getValues();
-        for (var r = 1; r < tData.length; r++) {
-          var assignedTo = String(tData[r][4]).trim().toLowerCase();
+
+    // 2a. For Checklist: mark any already-generated tasks in [newStart, newEnd] as "Leave"
+    // (Future dates won't be generated at all because processChecklistAndGenerateTasks checks isUserOnLeave)
+    if (effectiveTarget === "both" || effectiveTarget === "checklist") {
+      var cSheet = ss.getSheetByName("Checklist");
+      if (cSheet) {
+        var cData = cSheet.getDataRange().getValues();
+        for (var r = 1; r < cData.length; r++) {
+          var assignedTo = String(cData[r][4] || "").trim().toLowerCase();
           if (assignedTo === username.trim().toLowerCase()) {
-            var taskDateVal = tData[r][6];
-            var taskDate = null;
-            if (taskDateVal instanceof Date) {
-              taskDate = taskDateVal;
-            } else {
-              taskDate = convertDDMMYYYYToDate(String(taskDateVal).trim());
-            }
-            
+            var taskDateVal = cData[r][6];
+            var taskDate = (taskDateVal instanceof Date) ? taskDateVal : convertDDMMYYYYToDate(String(taskDateVal || "").trim());
             if (taskDate instanceof Date && !isNaN(taskDate.getTime())) {
-              taskDate.setHours(0,0,0,0);
+              taskDate.setHours(0, 0, 0, 0);
               if (taskDate >= newStart && taskDate <= newEnd) {
-                // Column K (index 10 is 11th column) - Actual Date
-                tSheet.getRange(r + 1, 11).setValue(todayFormatted);
-                // Column M (index 12 is 13th column) - Status / Delay
-                tSheet.getRange(r + 1, 13).setValue("Leave");
-                // Column Q (index 16 is 17th column) - Leave Status
-                tSheet.getRange(r + 1, 17).setValue("Leave");
+                cSheet.getRange(r + 1, 11).setValue(todayFormatted); // Column K - Actual Date
+                cSheet.getRange(r + 1, 13).setValue("Leave");        // Column M - Status
+                cSheet.getRange(r + 1, 17).setValue("Leave");        // Column Q - Leave Status
                 totalTasksUpdated++;
               }
             }
           }
         }
       }
-    });
+    }
+
+    // 2b. For DELEGATION: NEVER write directly to DELEGATION sheet columns K, M, Q (they are ARRAYFORMULAs)!
+    // Instead, insert an "Extend date" entry into "DELEGATION DONE" so DELEGATION updates automatically without #REF! errors.
+    if (effectiveTarget === "both" || effectiveTarget === "delegation") {
+      var dSheet = ss.getSheetByName("DELEGATION");
+      var dDoneSheet = ss.getSheetByName("DELEGATION DONE");
+      if (dSheet && dDoneSheet) {
+        var dData = dSheet.getDataRange().getValues();
+        var leaveDays = Math.max(1, Math.round((newEnd.getTime() - newStart.getTime()) / (1000 * 60 * 60 * 24)));
+        var extendRows = [];
+
+        for (var dr = 1; dr < dData.length; dr++) {
+          var dAssignedTo = String(dData[dr][4] || "").trim().toLowerCase();
+          if (dAssignedTo !== username.trim().toLowerCase()) continue;
+
+          // Skip if already Done
+          var dStatus = String(dData[dr][13] || "").trim().toLowerCase();
+          var dActual = String(dData[dr][11] || "").trim();
+          if (dStatus === "done" || dActual !== "") continue;
+
+          // Use Update Date (col 16) -> Planned Date (col 10) -> Task Start Date (col 6)
+          var rawDeadline = dData[dr][16] || dData[dr][10] || dData[dr][6];
+          var deadlineDate = (rawDeadline instanceof Date) ? new Date(rawDeadline.getTime()) : convertDDMMYYYYToDate(String(rawDeadline || "").trim());
+          if (!(deadlineDate instanceof Date) || isNaN(deadlineDate.getTime())) continue;
+          deadlineDate.setHours(0, 0, 0, 0);
+
+          // Extend if deadline falls within [newStart, newEnd]
+          if (deadlineDate >= newStart && deadlineDate <= newEnd) {
+            var extendedDate = new Date(deadlineDate.getTime());
+            extendedDate.setDate(extendedDate.getDate() + leaveDays);
+            var extendedFormatted = Utilities.formatDate(extendedDate, Session.getScriptTimeZone(), "dd/MM/yyyy");
+            var dTaskId = String(dData[dr][1] || "").replace(/\.0$/, "").trim();
+            var dDesc = String(dData[dr][5] || "");
+            var dGivenBy = String(dData[dr][3] || "");
+
+            extendRows.push([
+              todayFormatted,
+              dTaskId,
+              "Extend date",
+              extendedFormatted,
+              "Auto-extended due to Leave (" + startFormatted + " to " + endFormatted + ")",
+              "",
+              "",
+              username,
+              dDesc,
+              dGivenBy,
+              0
+            ]);
+            totalTasksUpdated++;
+          }
+        }
+
+        if (extendRows.length > 0) {
+          var lastDoneRow = dDoneSheet.getLastRow();
+          dDoneSheet.getRange(lastDoneRow + 1, 1, extendRows.length, 11).setValues(extendRows);
+        }
+      }
+    }
     
     // Append the leave log row after successfully updating matching tasks
     sheet.appendRow([timestamp, username, startFormatted, endFormatted, targetSheet]);
