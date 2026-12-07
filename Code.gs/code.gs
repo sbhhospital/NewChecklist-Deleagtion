@@ -2850,9 +2850,6 @@ function applyLeave(username, startDate, endDate, targetSheet) {
     // Append the leave log row after successfully updating matching tasks
     sheet.appendRow([timestamp, username, startFormatted, endFormatted, targetSheet]);
     
-    // 3. Automatically recalculate deductions to adjust for this new leave immediately
-    recalculateDeductionsFromAug1();
-    
     return { success: true, message: "Leave applied successfully logged and " + totalTasksUpdated + " tasks updated." };
   } catch (error) {
     return { success: false, error: error.toString() };
