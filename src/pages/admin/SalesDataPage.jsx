@@ -2911,9 +2911,9 @@ function AccountDataPage() {
             </div>
             <h3 className="text-lg font-bold text-gray-900">Leave Applied Successfully!</h3>
             <p className="text-sm text-gray-600 mt-2">
-              <span className="font-semibold text-gray-800">{leaveSuccessModal.employee}</span> ki leave{" "}
-              <span className="font-bold text-emerald-700">{leaveSuccessModal.startDate}</span> se{" "}
-              <span className="font-bold text-emerald-700">{leaveSuccessModal.endDate}</span> tak apply ho gayi hai.
+              Leave for <span className="font-semibold text-gray-800">{leaveSuccessModal.employee}</span> has been applied from{" "}
+              <span className="font-bold text-emerald-700">{leaveSuccessModal.startDate}</span> to{" "}
+              <span className="font-bold text-emerald-700">{leaveSuccessModal.endDate}</span>.
             </p>
             <button
               onClick={() => setLeaveSuccessModal({ isOpen: false, employee: "", startDate: "", endDate: "" })}
