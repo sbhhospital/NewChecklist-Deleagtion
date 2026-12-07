@@ -2564,9 +2564,11 @@ function DelegationDataPage() {
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                           Submission Status
                         </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Task Score
-                        </th>
+                        {userRole === "admin" && (
+                          <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                            Task Score
+                          </th>
+                        )}
                         {/* Admin Select Column Header */}
                         {userRole === "admin" && (
                           <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12">
@@ -2721,8 +2723,8 @@ function DelegationDataPage() {
                                   {submissionStatus.status}
                                 </span>
                               </td>
-                              {/* Task Score Column */}
-                              {/* Task Score Column */}
+                              {/* Task Score Column (Admin only) */}
+                              {userRole === "admin" && (
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <div className="text-sm font-semibold">
                                   {(() => {
@@ -2768,6 +2770,7 @@ function DelegationDataPage() {
                                   })()}
                                 </div>
                               </td>
+                              )}
                               {/* Admin Select Checkbox */}
                               {userRole === "admin" && (
                                 <td className="px-3 py-4 w-12">
@@ -3255,10 +3258,12 @@ function DelegationDataPage() {
                         <th className="px-2 py-2 text-center font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
                           Dates / Extensions
                         </th>
-                        {/* 8. Task Score */}
-                        <th className="px-2 py-2 text-left font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap">
-                          Task Score
-                        </th>
+                        {/* 8. Task Score (Admin only) */}
+                        {userRole === "admin" && (
+                          <th className="px-2 py-2 text-left font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap">
+                            Task Score
+                          </th>
+                        )}
                         {/* 9. Department */}
                         <th className="px-2 py-2 text-left font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap">
                           Department
@@ -3405,7 +3410,8 @@ function DelegationDataPage() {
                                 </div>
                               </td>
 
-                              {/* 8. Task Score */}
+                              {/* 8. Task Score (Admin only) */}
+                              {userRole === "admin" && (
                               <td className="px-2 py-1.5 whitespace-nowrap">
                                 {(() => {
                                   const scoreDetails = calculateTaskScore(account, historyData);
@@ -3446,6 +3452,7 @@ function DelegationDataPage() {
                                   );
                                 })()}
                               </td>
+                              )}
 
                               {/* 9. Department */}
                               <td className="px-2 py-1.5 whitespace-nowrap text-gray-700 font-semibold uppercase">
