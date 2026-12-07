@@ -109,7 +109,6 @@ export default function QuickTask() {
           }
         });
         setInactiveUsers(inactiveSet);
-        setAllStaffNames([...new Set(activeNames)].sort());
 
         if (foundUser) {
           setCurrentUser(foundUser.name);
