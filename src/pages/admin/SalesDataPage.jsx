@@ -373,6 +373,7 @@ function AccountDataPage() {
   const [historyDisplayLimit, setHistoryDisplayLimit] = useState(500)
   const [isLoadingMoreHistory, setIsLoadingMoreHistory] = useState(false)
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false)
+  const [leaveSuccessModal, setLeaveSuccessModal] = useState({ isOpen: false, employee: "", startDate: "", endDate: "" })
   const [leaveStartDate, setLeaveStartDate] = useState("")
   const [leaveEndDate, setLeaveEndDate] = useState("")
   const [leaveEmployee, setLeaveEmployee] = useState("")
@@ -1487,7 +1488,17 @@ function AccountDataPage() {
         return;
       }
 
-      alert(result.message || "Leave applied successfully!");
+      const formatDispDate = (iso) => {
+        if (!iso || !iso.includes("-")) return iso;
+        const [y, m, d] = iso.split("-");
+        return `${d}/${m}/${y}`;
+      };
+      setLeaveSuccessModal({
+        isOpen: true,
+        employee: targetEmployee,
+        startDate: formatDispDate(leaveStartDate),
+        endDate: formatDispDate(leaveEndDate),
+      });
       setIsLeaveModalOpen(false);
       setLeaveStartDate("");
       setLeaveEndDate("");
@@ -2891,6 +2902,28 @@ function AccountDataPage() {
           )}
         </div>
       </div>
+
+      {leaveSuccessModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
+          <div className="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full mx-4 text-center border border-emerald-100">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-7 w-7" />
+            </div>
+            <h3 className="text-lg font-bold text-gray-900">Leave Applied Successfully!</h3>
+            <p className="text-sm text-gray-600 mt-2">
+              <span className="font-semibold text-gray-800">{leaveSuccessModal.employee}</span> ki leave{" "}
+              <span className="font-bold text-emerald-700">{leaveSuccessModal.startDate}</span> se{" "}
+              <span className="font-bold text-emerald-700">{leaveSuccessModal.endDate}</span> tak apply ho gayi hai.
+            </p>
+            <button
+              onClick={() => setLeaveSuccessModal({ isOpen: false, employee: "", startDate: "", endDate: "" })}
+              className="mt-5 w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg transition-colors"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
 
       {isLeaveModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50">
