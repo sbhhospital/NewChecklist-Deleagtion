@@ -1451,8 +1451,15 @@ export default function EdpmsDashboardView({
   }, [filteredStaff, selectedStaffName])
 
   // Filter tasks list to display in the main list table
+  const [showCompletedTasks, setShowCompletedTasks] = useState(false)
+
   const displayTasksList = useMemo(() => {
     const filtered = processedStats.filteredTasks.filter(t => {
+      if (t.status === "Leave") return false
+      if (activeSource === "delegation") {
+        const isCompleted = t.status === "completed" && t.originalStatus !== "Verify Pending"
+        if (showCompletedTasks ? !isCompleted : isCompleted) return false
+      }
       const matchDept = !filterDept || filterDept === "all" || getDepartment(t.assignedTo) === filterDept
       const matchSearch = t.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           t.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1460,20 +1467,22 @@ export default function EdpmsDashboardView({
       return matchDept && matchSearch
     })
     return filtered.sort((a, b) => {
-      const getPriority = (status) => {
-        if (status === "overdue") return 1
-        if (status === "pending") return 2
-        if (status === "completed") return 3
-        return 4
+      const getPriority = (task) => {
+        if (task.status === "planned") return 0
+        if (task.originalStatus === "Verify Pending") return 1
+        if (task.status === "overdue") return 2
+        if (task.status === "pending") return 3
+        if (task.status === "completed") return 4
+        return 5
       }
-      const pA = getPriority(a.status)
-      const pB = getPriority(b.status)
+      const pA = getPriority(a)
+      const pB = getPriority(b)
       if (pA !== pB) return pA - pB
       const dateA = parseDateFromDDMMYYYY(a.dueDate || a.taskStartDate) || new Date(0)
       const dateB = parseDateFromDDMMYYYY(b.dueDate || b.taskStartDate) || new Date(0)
-      return dateA - dateB
+      return dateB - dateA
     })
-  }, [processedStats.filteredTasks, filterDept, searchQuery])
+  }, [processedStats.filteredTasks, filterDept, searchQuery, activeSource, showCompletedTasks])
 
   const handleExport = (format) => {
     if (format === "csv" || format === "xlsx") {
@@ -1915,16 +1924,6 @@ export default function EdpmsDashboardView({
           }`}
         >
           Delegation Performance
-        </button>
-        <button
-          onClick={() => setActiveSource("completed_delegation")}
-          className={`py-1.5 px-4 font-black text-xs border-b-2 rounded-t-lg transition-all cursor-pointer ${
-            activeSource === "completed_delegation"
-              ? "border-emerald-600 text-emerald-600 bg-emerald-50/40"
-              : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50"
-          }`}
-        >
-          Completed Delegation
         </button>
         <button
           onClick={() => setActiveSource("checklist")}
@@ -2592,6 +2591,20 @@ export default function EdpmsDashboardView({
                 </div>
                 <div className="overflow-x-auto w-full max-h-[400px] overflow-y-auto">
                   <table className="w-full text-left border-collapse min-w-max md:min-w-0">
+                    {activeSource === "delegation" && (
+                      <div className="mb-2 flex justify-end">
+                        <button
+                          onClick={() => setShowCompletedTasks(prev => !prev)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                            showCompletedTasks
+                              ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {showCompletedTasks ? "← Back to Active Tasks" : "✓ View Completed Tasks"}
+                        </button>
+                      </div>
+                    )}
                     <thead>
                       <tr className="bg-slate-50/90 text-slate-700 text-[11px] font-black uppercase tracking-wider border-b border-slate-200">
                         <th className="px-3.5 py-2 text-center whitespace-nowrap">Task ID</th>
@@ -2788,6 +2801,20 @@ export default function EdpmsDashboardView({
                 </div>
                 <div className="max-h-40 overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
+                    {activeSource === "delegation" && (
+                      <div className="mb-2 flex justify-end">
+                        <button
+                          onClick={() => setShowCompletedTasks(prev => !prev)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                            showCompletedTasks
+                              ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {showCompletedTasks ? "← Back to Active Tasks" : "✓ View Completed Tasks"}
+                        </button>
+                      </div>
+                    )}
                     <thead>
                       <tr className="bg-slate-50 text-slate-400 font-bold uppercase border-b border-slate-100">
                         <th className="px-4 py-2">Date</th>
@@ -2854,6 +2881,20 @@ export default function EdpmsDashboardView({
                 </div>
                 <div className="max-h-60 overflow-y-auto">
                   <table className="w-full text-left border-collapse text-xs">
+                    {activeSource === "delegation" && (
+                      <div className="mb-2 flex justify-end">
+                        <button
+                          onClick={() => setShowCompletedTasks(prev => !prev)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                            showCompletedTasks
+                              ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
+                              : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {showCompletedTasks ? "← Back to Active Tasks" : "✓ View Completed Tasks"}
+                        </button>
+                      </div>
+                    )}
                     <thead>
                       <tr className="bg-slate-50 text-slate-400 font-bold uppercase border-b border-slate-100">
                         <th className="px-4 py-2">Task</th>

@@ -1016,14 +1016,8 @@ export default function PerformanceDashboard() {
           </div>
         ) : (
           <EdpmsDashboardView
-            allTasks={
-              activeSource === "delegation"
-                ? data.delegationTasks.filter(t => t.status !== "completed" || t.originalStatus === "Verify Pending")
-                : activeSource === "completed_delegation"
-                ? data.delegationTasks.filter(t => t.status === "completed" && t.originalStatus !== "Verify Pending")
-                : data.checklistTasks
-            }
-            staffMembers={activeSource === "checklist" ? data.checklistStaff : data.delegationStaff}
+            allTasks={activeSource === "delegation" ? data.delegationTasks : data.checklistTasks}
+            staffMembers={activeSource === "delegation" ? data.delegationStaff : data.checklistStaff}
             isAdmin={isAdminUser()}
             currentUsername={sessionStorage.getItem("username") || ""}
             departmentOptions={data.departmentOptions}
