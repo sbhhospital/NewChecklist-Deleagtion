@@ -1431,11 +1431,20 @@ function DelegationDataPage() {
   );
 
   const handleSelectAllItems = useCallback((e) => {
+    if (userRole === "admin") {
+      if (e.target.checked) {
+        const allIds = new Set(filteredAccountData.map((item) => item._id));
+        setSelectedItems(allIds);
+      } else {
+        setSelectedItems(new Set());
+      }
+      return;
+    }
     if (e && e.stopPropagation) e.stopPropagation();
     if (e && e.preventDefault) e.preventDefault();
     setShowSelectAllWarning(true);
     return false;
-  }, []);
+  }, [userRole, filteredAccountData]);
 
   const handleImageUpload = useCallback(async (id, e) => {
     const file = e.target.files[0];
