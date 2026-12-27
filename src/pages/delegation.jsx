@@ -1435,6 +1435,15 @@ function DelegationDataPage() {
       if (e.target.checked) {
         const allIds = new Set(filteredAccountData.map((item) => item._id));
         setSelectedItems(allIds);
+        setStatusData((prev) => {
+          const updated = { ...prev };
+          filteredAccountData.forEach((item) => {
+            if (!updated[item._id] && item["col20"] === "Verify Pending") {
+              updated[item._id] = "Done";
+            }
+          });
+          return updated;
+        });
       } else {
         setSelectedItems(new Set());
       }
