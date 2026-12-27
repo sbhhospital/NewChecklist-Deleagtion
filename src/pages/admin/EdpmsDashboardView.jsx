@@ -2575,6 +2575,18 @@ export default function EdpmsDashboardView({
                     <p className="text-slate-500 text-xs mt-0.5">Filtered task rows for detailed review.</p>
                   </div>
                   <div className="flex gap-2">
+                    {activeSource === "delegation" && (
+                      <button
+                        onClick={() => setShowCompletedTasks(prev => !prev)}
+                        className={`font-bold px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer ${
+                          showCompletedTasks
+                            ? "bg-purple-600 text-white hover:bg-purple-700"
+                            : "bg-slate-800 text-white hover:bg-slate-900"
+                        }`}
+                      >
+                        {showCompletedTasks ? "← Active Tasks" : "📜 View History"}
+                      </button>
+                    )}
                     <button
                       onClick={() => handleExport("xlsx")}
                       className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-3 py-1.5 rounded-lg text-xs transition-all cursor-pointer"
@@ -2665,21 +2677,6 @@ export default function EdpmsDashboardView({
                       })}
                     </tbody>
                   </table>
-                  {activeSource === "delegation" && (
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex justify-center">
-                      <button
-                        onClick={() => setShowCompletedTasks(prev => !prev)}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer border ${
-                          showCompletedTasks
-                            ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
-                            : "bg-slate-800 text-white border-slate-800 hover:bg-slate-900"
-                        }`}
-                      >
-                        <span>{showCompletedTasks ? "←" : "📜"}</span>
-                        <span>{showCompletedTasks ? "Back to Active Tasks" : "View History (Submitted Tasks)"}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             ) : (
@@ -2858,21 +2855,6 @@ export default function EdpmsDashboardView({
                       })()}
                     </tbody>
                   </table>
-                  {activeSource === "delegation" && (
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex justify-center">
-                      <button
-                        onClick={() => setShowCompletedTasks(prev => !prev)}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer border ${
-                          showCompletedTasks
-                            ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
-                            : "bg-slate-800 text-white border-slate-800 hover:bg-slate-900"
-                        }`}
-                      >
-                        <span>{showCompletedTasks ? "←" : "📜"}</span>
-                        <span>{showCompletedTasks ? "Back to Active Tasks" : "View History (Submitted Tasks)"}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
 
@@ -2952,21 +2934,6 @@ export default function EdpmsDashboardView({
                       })}
                     </tbody>
                   </table>
-                  {activeSource === "delegation" && (
-                    <div className="mt-4 pt-3 border-t border-slate-100 flex justify-center">
-                      <button
-                        onClick={() => setShowCompletedTasks(prev => !prev)}
-                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold shadow-sm transition-all cursor-pointer border ${
-                          showCompletedTasks
-                            ? "bg-purple-600 text-white border-purple-600 hover:bg-purple-700"
-                            : "bg-slate-800 text-white border-slate-800 hover:bg-slate-900"
-                        }`}
-                      >
-                        <span>{showCompletedTasks ? "←" : "📜"}</span>
-                        <span>{showCompletedTasks ? "Back to Active Tasks" : "View History (Submitted Tasks)"}</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
               </div>
             </div>
