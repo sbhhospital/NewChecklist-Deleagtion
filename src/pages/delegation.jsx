@@ -2239,9 +2239,10 @@ function DelegationDataPage() {
         );
         setSelectedHistoryItems([]);
 
-        // Refresh the data to ensure sync with sheet
+        // Refresh the data to ensure sync with sheet (bypass cache)
         setTimeout(() => {
-          fetchSheetData();
+          clearDelegationCache(CONFIG.SOURCE_SHEET_NAME);
+          fetchSheetData(null, true);
         }, 1000);
       } else {
         throw new Error(result.error || "Failed to mark items as Admin Done");
