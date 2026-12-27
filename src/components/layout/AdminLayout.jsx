@@ -54,6 +54,7 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
   const [timeLeft, setTimeLeft] = useState("")
 
   useEffect(() => {
+    if (userRole === "admin") return
     const TIMEOUT_MS = 30 * 60 * 1000 // 30 Minutes
 
     const updateTimer = () => {
@@ -397,13 +398,15 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
           </ul>
         </nav>
         <div className="border-t border-slate-200 p-4 pb-12 bg-slate-50">
-          {/* Session Timer */}
-          <div className="mb-3 px-2 py-1.5 bg-blue-100/50 rounded-md border border-blue-200 flex justify-between items-center">
-            <span className="text-xs font-medium text-blue-600">Session expires:</span>
-            <span className={`text-xs font-mono font-bold ${timeLeft < "05:00" ? "text-red-500" : "text-blue-700"}`}>
-              {timeLeft}
-            </span>
-          </div>
+          {/* Session Timer (Non-admin users only) */}
+          {userRole !== "admin" && (
+            <div className="mb-3 px-2 py-1.5 bg-blue-100/50 rounded-md border border-blue-200 flex justify-between items-center">
+              <span className="text-xs font-medium text-blue-600">Session expires:</span>
+              <span className={`text-xs font-mono font-bold ${timeLeft < "05:00" ? "text-red-500" : "text-blue-700"}`}>
+                {timeLeft}
+              </span>
+            </div>
+          )}
 
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -589,13 +592,15 @@ export default function AdminLayout({ children, darkMode, toggleDarkMode }) {
               </nav>
             </div>
             <div className="border-t border-slate-200 p-4 pb-12 bg-slate-50">
-              {/* Session Timer */}
-              <div className="mb-3 px-2 py-1.5 bg-slate-100 rounded-md border border-slate-200 flex justify-between items-center">
-                <span className="text-xs font-medium text-blue-600">Session expires:</span>
-                <span className={`text-xs font-mono font-bold ${timeLeft < "05:00" ? "text-red-500" : "text-blue-700"}`}>
-                  {timeLeft}
-                </span>
-              </div>
+              {/* Session Timer (Non-admin users only) */}
+              {userRole !== "admin" && (
+                <div className="mb-3 px-2 py-1.5 bg-slate-100 rounded-md border border-slate-200 flex justify-between items-center">
+                  <span className="text-xs font-medium text-blue-600">Session expires:</span>
+                  <span className={`text-xs font-mono font-bold ${timeLeft < "05:00" ? "text-red-500" : "text-blue-700"}`}>
+                    {timeLeft}
+                  </span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">

@@ -618,8 +618,8 @@ export default function AdminDashboard() {
         throw new Error(`Failed to fetch ${sheetName} sheet data`);
       }
 
-      // Fetch Leaves list from Leaves sheet
-      const leavesList = [];
+      // Fetch Leaves list from Leaves sheet and index by username for O(1) lookup
+      const leavesMap = new Map();
       try {
         const lData = await fetchSheetData("Leaves");
         if (lData && lData.table && lData.table.rows) {
@@ -631,7 +631,10 @@ export default function AdminDashboard() {
               const targetSheet = r.c[4] && r.c[4].v ? String(r.c[4].v).trim() : "both";
               
               if (uName && startDateObj && endDateObj) {
-                leavesList.push({ username: uName, startDateObj, endDateObj, targetSheet });
+                const startMs = new Date(startDateObj).setHours(0, 0, 0, 0);
+                const endMs = new Date(endDateObj).setHours(23, 59, 59, 999);
+                if (!leavesMap.has(uName)) leavesMap.set(uName, []);
+                leavesMap.get(uName).push({ startMs, endMs, targetSheet });
               }
             }
           });
@@ -778,22 +781,20 @@ export default function AdminDashboard() {
             ? parseGoogleSheetsDate(String(taskStartDateValue))
             : "";
 
-          // EXCLUDE based on dynamic leavesList
+          // EXCLUDE based on dynamic leavesMap (O(1) lookup, 0 Date allocations)
           const taskDateObj = parseDateFromDDMMYYYY(taskStartDate);
           if (taskDateObj && assignedTo) {
-            const isL = leavesList.some(l => {
-              if (l.username !== assignedTo.trim().toLowerCase()) return false;
+            const userLeaves = leavesMap.get(assignedTo.trim().toLowerCase());
+            if (userLeaves) {
+              const taskMs = taskDateObj.getTime();
               const targetSheetName = dashboardType === "delegation" ? "DELEGATION" : "Checklist";
-              if (l.targetSheet !== "both" && l.targetSheet !== targetSheetName) return false;
-              
-              const startD = new Date(l.startDateObj);
-              const endD = new Date(l.endDateObj);
-              startD.setHours(0,0,0,0);
-              endD.setHours(23,59,59,999);
-              return taskDateObj >= startD && taskDateObj <= endD;
-            });
-            if (isL) {
-              return null; // Skip leave tasks completely
+              const isL = userLeaves.some(l =>
+                (l.targetSheet === "both" || l.targetSheet === targetSheetName) &&
+                taskMs >= l.startMs && taskMs <= l.endMs
+              );
+              if (isL) {
+                return null; // Skip leave tasks completely
+              }
             }
           }
 

@@ -31,8 +31,8 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
     return <Navigate to="/login" replace />
   }
 
-  // If session expired during inactivity on Web, clear and redirect to login
-  if (!Capacitor.isNativePlatform()) {
+  // If session expired during inactivity on Web, clear and redirect to login (for non-admin users only)
+  if (!Capacitor.isNativePlatform() && userRole !== "admin") {
     const lastActivity = sessionStorage.getItem("lastActivity")
     const TIMEOUT_MS = 15 * 60 * 1000
     if (lastActivity && Date.now() - parseInt(lastActivity, 10) > TIMEOUT_MS) {

@@ -3,6 +3,10 @@ import AdminLayout from "../../components/layout/AdminLayout.jsx"
 import EdpmsDashboardView from "./EdpmsDashboardView.jsx"
 import { fetchSheetData } from "../../utils/sheetApi.js"
 
+// Fast in-memory cache for Performance page so tab switches are instant
+let performanceDataCache = { data: null, timestamp: 0 };
+const PERFORMANCE_CACHE_TTL_MS = 60 * 1000;
+
 // Robust date parsing supporting DD/MM/YYYY, YYYY-MM-DD, and native JS date formats
 const parseDateFromDDMMYYYY = (dateStr) => {
   if (!dateStr) return null
@@ -460,6 +464,12 @@ export default function PerformanceDashboard() {
     let masterJson, delegationJson, checklistJson, historyJson = null, loginJson = null, deductionsJson = null, whatsappJson = null, holidaysJson = null;
 
     try {
+      const now = Date.now();
+      if (performanceDataCache.data && (now - performanceDataCache.timestamp) < PERFORMANCE_CACHE_TTL_MS) {
+        setPerformanceData(performanceDataCache.data);
+        setLoading(false);
+        return;
+      }
       setLoading(true)
       setError(null)
       
@@ -705,6 +715,8 @@ export default function PerformanceDashboard() {
           const completionDate = completionDateVal ? parseGoogleSheetsDate(String(completionDateVal)) : ""
 
           const statusColumnU = getCellValue(row, 20) // Column U
+          const colQDate = columnQValue ? parseGoogleSheetsDate(String(columnQValue)) : ""
+          const dueDate = colQDate || parseGoogleSheetsDate(getCellValue(row, 10)) || taskStartDate
 
           if (!delegationStaffTracking.has(assignedTo)) {
             delegationStaffTracking.set(assignedTo, {
@@ -713,9 +725,14 @@ export default function PerformanceDashboard() {
           }
 
           let status = "pending"
-          const dueDate = parseGoogleSheetsDate(getCellValue(row, 10)) || taskStartDate
-          if (statusColumnU === "Done" || statusColumnU === "Verify Pending") {
+          const dueDateObj = parseDateFromDDMMYYYY(dueDate)
+          const todayZero = new Date()
+          todayZero.setHours(0, 0, 0, 0)
+
+          if (statusColumnU === "Done" || statusColumnU === "Verify Pending" || statusColumnU === "Admin Done" || completionDate !== "") {
             status = "completed"
+          } else if (dueDateObj && dueDateObj > todayZero) {
+            status = "planned"
           } else if (dueDate && isDateInPast(dueDate) && !isDateToday(dueDate)) {
             status = "overdue"
           }
@@ -728,11 +745,11 @@ export default function PerformanceDashboard() {
             title: getCellValue(row, 5) || "Untitled Task",
             assignedTo,
             taskStartDate,
-            dueDate: parseGoogleSheetsDate(getCellValue(row, 10)) || taskStartDate, // Column K Target Date
+            dueDate, // Column Q Update Date -> Column K Target Date -> Start Date
             completionDate,
             status: isHoliday ? "Leave" : status,
             frequency: getCellValue(row, 7) || "one-time",
-            originalStatus: isHoliday ? "Leave" : statusColumnU,
+            originalStatus: isHoliday ? "Leave" : (status === "planned" ? "Planned" : statusColumnU),
             rating: getCellValue(row, 17) || "",
             weight: parseInt(getCellValue(row, 21), 10) || 3,
             sheetExtensionCount: parseInt(getCellValue(row, 22), 10) || 0,
@@ -901,6 +918,17 @@ export default function PerformanceDashboard() {
           pendingTasks: staff.pendingTasks,
           progress: staff.totalTasks > 0 ? Math.round((staff.completedTasks / staff.totalTasks) * 100) : 0
         }))
+
+      // Sort delegationTasks & checklistTasks date-wise (latest date on top)
+      const sortByLatestDate = (a, b) => {
+        const dA = parseDateFromDDMMYYYY(a.dueDate || a.taskStartDate)
+        const dB = parseDateFromDDMMYYYY(b.dueDate || b.taskStartDate)
+        const tA = dA ? dA.getTime() : 0
+        const tB = dB ? dB.getTime() : 0
+        return tB - tA
+      }
+      delegationTasks.sort(sortByLatestDate)
+      checklistTasks.sort(sortByLatestDate)
 
       setData({
         delegationTasks,

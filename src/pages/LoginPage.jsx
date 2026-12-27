@@ -84,33 +84,10 @@ const LoginPage = () => {
     return availableUsers.filter((name) => name.toLowerCase().includes(q));
   }, [availableUsers, usernameSearch, formData.username]);
 
-  // Captcha and Lockout States
-  const [captcha, setCaptcha] = useState({ num1: 0, num2: 0, answer: 0 });
-  const [captchaInput, setCaptchaInput] = useState("");
-
-  const generateCaptcha = () => {
-    const isMinus = Math.random() < 0.5;
-    let num1, num2, answer, op;
-    if (isMinus) {
-      num1 = Math.floor(Math.random() * 8) + 2;
-      num2 = Math.floor(Math.random() * (num1 - 1)) + 1;
-      answer = num1 - num2;
-      op = "-";
-    } else {
-      num1 = Math.floor(Math.random() * 8) + 2;
-      num2 = Math.floor(Math.random() * 8) + 1;
-      answer = num1 + num2;
-      op = "+";
-    }
-    setCaptcha({ num1, num2, op, answer });
-    setCaptchaInput("");
-  };
-
   const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwlEKO_SGplEReKLOdaCdpmztSXHDB_0oapI1dwiEY7qmuzvhScIvmXjB6_HLP8jFQL/exec";
   const SPREADSHEET_ID = "1MvNdsblxNzREdV5kSgBo_78IusmQzilbar9pteufEz0";
 
   useEffect(() => {
-    generateCaptcha();
     const fetchMasterData = async () => {
       let localCreds = null;
       try {
@@ -255,13 +232,6 @@ const LoginPage = () => {
       return;
     }
 
-    if (parseInt(captchaInput) !== captcha.answer) {
-      showToast("🤖 Incorrect Captcha calculation. Try again.", "error");
-      generateCaptcha();
-      setIsSubmitting(false);
-      return;
-    }
-
     if (lowercaseUsername in masterData.userCredentials) {
       const userRecord = masterData.userCredentials[lowercaseUsername];
       if (userRecord.password === formData.password.trim()) {
@@ -271,7 +241,6 @@ const LoginPage = () => {
     }
 
     showToast("😢 Incorrect password or credentials!", "error");
-    generateCaptcha();
     setIsSubmitting(false);
   };
 
@@ -449,7 +418,7 @@ const LoginPage = () => {
                   </div>
                 </div>
 
-                {/* Remember Me & Captcha Row */}
+                {/* Remember Me Row */}
                 <div className="flex items-center justify-between text-xs font-bold text-slate-600 pt-1">
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -460,18 +429,6 @@ const LoginPage = () => {
                     />
                     <span>Remember me</span>
                   </label>
-
-                  <div className="flex items-center gap-2 bg-[#22104a] px-3 py-1.5 rounded-xl border border-purple-400/40 shadow-sm">
-                    <span className="font-black text-amber-300 text-xs">{captcha.num1} {captcha.op} {captcha.num2} =</span>
-                    <input
-                      type="number"
-                      required
-                      placeholder="?"
-                      value={captchaInput}
-                      onChange={(e) => setCaptchaInput(e.target.value)}
-                      className="w-10 bg-[#110930] border border-amber-400/60 rounded-lg p-1 text-center font-black text-xs text-white outline-none focus:border-emerald-400"
-                    />
-                  </div>
                 </div>
 
                 {/* Main Action Button */}
@@ -679,28 +636,6 @@ const LoginPage = () => {
                   >
                     {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-[10px] font-black text-slate-500 uppercase">
-                  <span>SECURITY CAPTCHA VERIFICATION</span>
-                  <button type="button" onClick={generateCaptcha} className="text-[#15803d]">
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-                <div className="flex items-center gap-3">
-                  <div className="bg-slate-100 px-4 py-2.5 rounded-xl border border-slate-200 font-black text-sm text-slate-800 shrink-0">
-                    {captcha.num1} {captcha.op} {captcha.num2} =
-                  </div>
-                  <input
-                    type="number"
-                    required
-                    placeholder="Answer"
-                    value={captchaInput}
-                    onChange={(e) => setCaptchaInput(e.target.value)}
-                    className="w-full bg-white border border-slate-200 rounded-xl p-2.5 text-center text-sm font-black text-slate-800 outline-none focus:ring-2 focus:ring-[#15803d]"
-                  />
                 </div>
               </div>
 

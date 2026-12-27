@@ -1163,17 +1163,22 @@ function DelegationDataPage() {
       const allDelegationData = [];
       const rawDelegationList = [];
 
-      // Extract latest extension target date map by taskId from history
+      // Extract latest extension target date map & Admin Done task IDs by taskId from history
       const latestExtensionTargetMap = new Map();
+      const adminDoneTaskIdsSet = new Set();
       if (Array.isArray(processedHistoryData)) {
         for (let i = 0; i < processedHistoryData.length; i++) {
           const h = processedHistoryData[i];
           if (!h) continue;
-          const tId = String(h["col1"] !== undefined && h["col1"] !== null ? h["col1"] : "").trim();
+          const tId = String(h["col1"] !== undefined && h["col1"] !== null ? h["col1"] : "").replace(/\.0$/, '').trim();
           const act = String(h["col2"] || "").toLowerCase().trim();
           const tgt = String(h["col3"] || "").trim();
           if (tId && act.includes("extend") && tgt && !latestExtensionTargetMap.has(tId)) {
             latestExtensionTargetMap.set(tId, tgt);
+          }
+          const adm = String(h["col15"] || "").trim().toLowerCase();
+          if (tId && (adm === "admin done" || adm === "done")) {
+            adminDoneTaskIdsSet.add(tId);
           }
         }
       }
@@ -1334,9 +1339,9 @@ function DelegationDataPage() {
           rowData["col20"] = "Leave";
         }
 
-        // Filter out tasks already marked Admin Done in DELEGATION sheet (col19) or Done
+        // Filter out tasks already marked Admin Done in DELEGATION sheet (col19) or DELEGATION DONE (col15) or Done
         const adminDoneCol = (rowData["col19"] || "").toString().trim().toLowerCase();
-        if (adminDoneCol === "admin done" || adminDoneCol === "done") {
+        if (adminDoneCol === "admin done" || adminDoneCol === "done" || adminDoneTaskIdsSet.has(taskId)) {
           return;
         }
         if (taskStatus && taskStatus.toString().trim().toLowerCase() === "done") {
