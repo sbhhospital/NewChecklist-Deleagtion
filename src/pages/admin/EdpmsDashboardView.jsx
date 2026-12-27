@@ -1457,7 +1457,7 @@ export default function EdpmsDashboardView({
     const filtered = processedStats.filteredTasks.filter(t => {
       if (t.status === "Leave") return false
       if (activeSource === "delegation") {
-        const isCompleted = t.status === "completed"
+        const isCompleted = t.status === "completed" && t.originalStatus !== "Verify Pending"
         if (showCompletedTasks ? !isCompleted : isCompleted) return false
       }
       const matchDept = !filterDept || filterDept === "all" || getDepartment(t.assignedTo) === filterDept
