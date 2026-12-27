@@ -609,7 +609,8 @@ export default function PerformanceDashboard() {
               col4: getCellValue(row, 4) ? String(getCellValue(row, 4)).trim() : "",
               col6: getCellValue(row, 6) ? String(getCellValue(row, 6)).trim() : "",
               col7: getCellValue(row, 7) ? String(getCellValue(row, 7)).trim() : "",
-              col10: formattedD10
+              col10: formattedD10,
+              col15: getCellValue(row, 15) ? String(getCellValue(row, 15)).trim() : ""
             })
           }
         })
@@ -664,6 +665,17 @@ export default function PerformanceDashboard() {
           name: name, totalTasks: 0, completedTasks: 0, pendingTasks: 0
         })
       })
+
+      const adminDoneTaskIdsSet = new Set();
+      if (Array.isArray(historyList)) {
+        historyList.forEach(h => {
+          const tId = String(h["col1"] || "").replace(/\.0$/, "").trim();
+          const adm = String(h["col15"] || "").trim().toLowerCase();
+          if (tId && (adm === "admin done" || adm === "done")) {
+            adminDoneTaskIdsSet.add(tId);
+          }
+        });
+      }
 
       if (delegationJson.table && delegationJson.table.rows) {
         delegationJson.table.rows.forEach((row, rowIndex) => {
@@ -724,13 +736,19 @@ export default function PerformanceDashboard() {
             })
           }
 
+          const adminDoneColT = String(getCellValue(row, 19) || "").trim().toLowerCase()
+          const isAdminDoneInHistory = adminDoneColT === "admin done" || adminDoneColT === "done" || adminDoneTaskIdsSet.has(String(taskId).replace(/\.0$/, "").trim())
+          const effectiveOriginalStatus = isAdminDoneInHistory ? "Admin Done" : statusColumnU
+
           let status = "pending"
           const dueDateObj = parseDateFromDDMMYYYY(dueDate)
           const todayZero = new Date()
           todayZero.setHours(0, 0, 0, 0)
 
-          if (statusColumnU === "Done" || statusColumnU === "Verify Pending" || statusColumnU === "Admin Done" || completionDate !== "") {
+          if (effectiveOriginalStatus === "Done" || effectiveOriginalStatus === "Verify Pending" || effectiveOriginalStatus === "Admin Done" || completionDate !== "") {
             status = "completed"
+          } else if (effectiveOriginalStatus === "Pending") {
+            status = "pending"
           } else if (dueDateObj && dueDateObj > todayZero) {
             status = "planned"
           } else if (dueDate && isDateInPast(dueDate) && !isDateToday(dueDate)) {
@@ -749,7 +767,7 @@ export default function PerformanceDashboard() {
             completionDate,
             status: isHoliday ? "Leave" : status,
             frequency: getCellValue(row, 7) || "one-time",
-            originalStatus: isHoliday ? "Leave" : (status === "planned" ? "Planned" : statusColumnU),
+            originalStatus: isHoliday ? "Leave" : (status === "planned" ? "Planned" : effectiveOriginalStatus),
             rating: getCellValue(row, 17) || "",
             weight: parseInt(getCellValue(row, 21), 10) || 3,
             sheetExtensionCount: parseInt(getCellValue(row, 22), 10) || 0,

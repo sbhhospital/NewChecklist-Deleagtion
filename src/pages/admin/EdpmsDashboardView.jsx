@@ -1468,10 +1468,10 @@ export default function EdpmsDashboardView({
     })
     return filtered.sort((a, b) => {
       const getPriority = (task) => {
-        if (task.status === "planned") return 0
-        if (task.originalStatus === "Verify Pending") return 1
-        if (task.status === "overdue") return 2
-        if (task.status === "pending") return 3
+        if (task.status === "overdue") return 0
+        if (task.status === "pending") return 1
+        if (task.originalStatus === "Verify Pending") return 2
+        if (task.status === "planned") return 3
         if (task.status === "completed") return 4
         return 5
       }
@@ -2413,7 +2413,6 @@ export default function EdpmsDashboardView({
                   <tr className="bg-slate-50 text-slate-400 text-[10px] font-bold uppercase tracking-wider border-b border-slate-100">
                     <th className="px-3.5 py-2.5 text-center">Analyze</th>
                     <th className="px-3.5 py-2.5">Employee</th>
-                    {activeSource !== "checklist" && <th className="px-3.5 py-2.5">Department</th>}
                     <th className="px-3.5 py-2.5">AI Score</th>
                     {activeSource === "checklist" ? (
                       <>
@@ -2457,11 +2456,6 @@ export default function EdpmsDashboardView({
                           </div>
                         </div>
                       </td>
-                      {activeSource !== "checklist" && (
-                        <td className="px-3.5 py-2.5 text-[11px] font-medium text-slate-500">
-                          {staff.department}
-                        </td>
-                      )}
                       <td className="px-3.5 py-2.5">
                         <div className="flex items-center gap-1.5">
                           <span className={`font-black text-xs ${
@@ -2632,11 +2626,12 @@ export default function EdpmsDashboardView({
                           <td className="px-3.5 py-2 text-center font-medium text-slate-600 whitespace-nowrap">{task.dueDate || "—"}</td>
                           <td className="px-3.5 py-2 text-center whitespace-nowrap">
                             <span className={`inline-flex px-2 py-0.5 text-[10px] font-bold rounded-full capitalize ${
+                              task.originalStatus === "Verify Pending" ? "bg-indigo-100 text-indigo-800" :
                               task.status === "completed" ? "bg-emerald-100 text-emerald-800" :
-                              task.status === "overdue" ? "bg-rose-100 text-rose-800" :
+                              (task.status === "overdue" || task.status === "pending") ? "bg-rose-100 text-rose-800" :
                               "bg-amber-100 text-amber-800"
                             }`}>
-                              {task.status}
+                              {task.originalStatus === "Verify Pending" ? "Verify Pending" : task.status}
                             </span>
                           </td>
                           <td className="px-3.5 py-2 text-center whitespace-nowrap bg-purple-50/20">
