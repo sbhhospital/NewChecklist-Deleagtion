@@ -1917,6 +1917,16 @@ export default function EdpmsDashboardView({
           Delegation Performance
         </button>
         <button
+          onClick={() => setActiveSource("completed_delegation")}
+          className={`py-1.5 px-4 font-black text-xs border-b-2 rounded-t-lg transition-all cursor-pointer ${
+            activeSource === "completed_delegation"
+              ? "border-emerald-600 text-emerald-600 bg-emerald-50/40"
+              : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50"
+          }`}
+        >
+          Completed Delegation
+        </button>
+        <button
           onClick={() => setActiveSource("checklist")}
           className={`py-1.5 px-4 font-black text-xs border-b-2 rounded-t-lg transition-all cursor-pointer ${
             activeSource === "checklist"

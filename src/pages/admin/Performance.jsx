@@ -919,19 +919,35 @@ export default function PerformanceDashboard() {
           progress: staff.totalTasks > 0 ? Math.round((staff.completedTasks / staff.totalTasks) * 100) : 0
         }))
 
-      // Sort delegationTasks & checklistTasks date-wise (latest date on top)
-      const sortByLatestDate = (a, b) => {
-        const dA = parseDateFromDDMMYYYY(a.dueDate || a.taskStartDate)
-        const dB = parseDateFromDDMMYYYY(b.dueDate || b.taskStartDate)
-        const tA = dA ? dA.getTime() : 0
-        const tB = dB ? dB.getTime() : 0
-        return tB - tA
-      }
-      delegationTasks.sort(sortByLatestDate)
-      checklistTasks.sort(sortByLatestDate)
+      // Filter out Leave tasks from Performance display & sort by priority + latest date
+      const activeDelegationTasks = delegationTasks.filter(t => t.status !== "Leave");
+      const getDelegationPriority = (t) => {
+        if (t.status === "planned") return 0;
+        if (t.originalStatus === "Verify Pending") return 1;
+        if (t.status === "overdue") return 2;
+        if (t.status === "pending") return 3;
+        return 4; // completed
+      };
+      activeDelegationTasks.sort((a, b) => {
+        const pA = getDelegationPriority(a);
+        const pB = getDelegationPriority(b);
+        if (pA !== pB) return pA - pB;
+        const dA = parseDateFromDDMMYYYY(a.dueDate || a.taskStartDate);
+        const dB = parseDateFromDDMMYYYY(b.dueDate || b.taskStartDate);
+        const tA = dA ? dA.getTime() : 0;
+        const tB = dB ? dB.getTime() : 0;
+        return tB - tA;
+      });
+      checklistTasks.sort((a, b) => {
+        const dA = parseDateFromDDMMYYYY(a.dueDate || a.taskStartDate);
+        const dB = parseDateFromDDMMYYYY(b.dueDate || b.taskStartDate);
+        const tA = dA ? dA.getTime() : 0;
+        const tB = dB ? dB.getTime() : 0;
+        return tB - tA;
+      });
 
       setData({
-        delegationTasks,
+        delegationTasks: activeDelegationTasks,
         delegationStaff,
         checklistTasks,
         checklistStaff,
@@ -1000,8 +1016,14 @@ export default function PerformanceDashboard() {
           </div>
         ) : (
           <EdpmsDashboardView
-            allTasks={activeSource === "delegation" ? data.delegationTasks : data.checklistTasks}
-            staffMembers={activeSource === "delegation" ? data.delegationStaff : data.checklistStaff}
+            allTasks={
+              activeSource === "delegation"
+                ? data.delegationTasks.filter(t => t.status !== "completed" || t.originalStatus === "Verify Pending")
+                : activeSource === "completed_delegation"
+                ? data.delegationTasks.filter(t => t.status === "completed" && t.originalStatus !== "Verify Pending")
+                : data.checklistTasks
+            }
+            staffMembers={activeSource === "checklist" ? data.checklistStaff : data.delegationStaff}
             isAdmin={isAdminUser()}
             currentUsername={sessionStorage.getItem("username") || ""}
             departmentOptions={data.departmentOptions}
