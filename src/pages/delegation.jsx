@@ -1536,6 +1536,9 @@ function DelegationDataPage() {
 
     const missingRequiredImages = selectedItemsArray.filter((id) => {
       const item = accountData.find((account) => account._id === id);
+      if (userRole === "admin" && item && item["col20"] === "Verify Pending") {
+        return false; // User already submitted/uploaded; Admin is only verifying
+      }
       const requiresAttachment =
         item["col9"] && item["col9"].toUpperCase() === "YES";
       return requiresAttachment && !item.image;
